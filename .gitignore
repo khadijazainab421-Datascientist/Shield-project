@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment and secrets — only the example is committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Development artifacts (never served, never committed)
+.dev-outbox/
+backend/.dev-data/
+backend/.env.development
+backend/var/
+var/
+*.log
+*.pid
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

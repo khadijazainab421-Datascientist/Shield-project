@@ -1,0 +1,67 @@
+# Tooling configuration for the CyberShield backend.
+#
+# Runtime dependencies are pinned in `requirements.txt` and development
+# dependencies in `requirements-dev.txt`. This file configures the development
+# tools only; it declares no build system because the application is run from
+# the repository rather than installed as a package.
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF"]
+ignore = [
+    # Role and Action subclass both str and Enum on purpose: their values are
+    # serialized as plain strings in JSON, audit rows, and Pydantic schemas.
+    "UP042",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Migration files contain generated SQL statements that are clearer on one line.
+"migrations/versions/*.py" = ["E501"]
+# Each rule text is kept on a single line so that it can be read and diffed as one sentence.
+"app/scanner/rules/catalog.py" = ["E501"]
+# The displayed posture formula uses typographic minus and multiplication signs.
+"app/scanner/posture.py" = ["RUF001"]
+# FastAPI dependencies are declared as `Depends(...)` argument defaults by design.
+"app/core/dependencies.py" = ["B008"]
+"app/core/permissions.py" = ["B008"]
+"app/modules/*/dependencies.py" = ["B008"]
+"app/modules/*/router.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["app", "tools", "migrations"]
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# Development-only servers without type information (plan F5).
+module = ["redislite.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+markers = [
+    "integration: needs a live PostgreSQL or Redis started by tools/dev_services.py",
+    "network: needs outbound network access and is skipped by default",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]

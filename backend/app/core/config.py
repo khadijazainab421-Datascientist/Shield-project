@@ -1,0 +1,223 @@
+"""Application configuration.
+
+Every setting is read from the environment; `.env.example` documents the full
+list. A production start fails when a development or test setting is present
+(plan Section 5.7).
+"""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.constants import AUDIT_PURGE_BATCH_DEFAULT, AUDIT_PURGE_BATCH_HARD_MAX
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = BACKEND_ROOT.parent
+
+AppEnv = Literal["development", "test", "production"]
+
+
+def _env_files() -> tuple[Path, ...]:
+    files = [PROJECT_ROOT / ".env"]
+    if os.environ.get("APP_ENV", "development") != "production":
+        files.append(BACKEND_ROOT / ".env.development")
+    return tuple(files)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=_env_files(),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=True,
+    )
+
+    # --- Application ---------------------------------------------------------
+    APP_ENV: AppEnv = "development"
+    APP_NAME: str = "CyberShield"
+    APP_BASE_URL: str = "http://localhost:3000"
+    LOG_LEVEL: str = "INFO"
+    LOG_JSON: bool = True
+    API_DOCS_ENABLED: bool | None = None
+
+    # --- Database ------------------------------------------------------------
+    DATABASE_URL: str = ""
+    MIGRATION_DATABASE_URL: str = ""
+    RETENTION_DATABASE_URL: str = ""
+    DB_APP_PASSWORD: str = ""
+    DB_RETENTION_PASSWORD: str = ""
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=50)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=50)
+    DB_ECHO: bool = False
+
+    # --- Redis and Celery ------------------------------------------------------
+    REDIS_URL: str = ""
+    CELERY_BROKER_URL: str = ""
+    CELERY_RESULT_BACKEND: str = ""
+    RATE_LIMIT_BACKEND: Literal["redis", "memory"] = "redis"
+    CELERY_TASK_ALWAYS_EAGER: bool = False
+
+    # --- Sessions and authentication ---------------------------------------------
+    SESSION_COOKIE_NAME: str = "cybershield_session"
+    CSRF_COOKIE_NAME: str = "cybershield_csrf"
+    COOKIE_SECURE: bool = False
+    COOKIE_DOMAIN: str | None = None
+    SESSION_IDLE_TIMEOUT_HOURS: int = Field(default=12, ge=1, le=168)
+    SESSION_ABSOLUTE_TIMEOUT_DAYS: int = Field(default=7, ge=1, le=90)
+    PASSWORD_MIN_LENGTH: int = Field(default=12, ge=12, le=128)
+    LOGIN_MAX_FAILED_ATTEMPTS: int = Field(default=5, ge=3, le=20)
+    LOGIN_LOCKOUT_MINUTES: int = Field(default=15, ge=1, le=1440)
+    ARGON2_MEMORY_COST: int = Field(default=65536, ge=8192, le=1048576)
+    ARGON2_TIME_COST: int = Field(default=3, ge=1, le=16)
+    ARGON2_PARALLELISM: int = Field(default=4, ge=1, le=16)
+    EMAIL_TOKEN_TTL_HOURS: int = Field(default=24, ge=1, le=168)
+    RESET_TOKEN_TTL_MINUTES: int = Field(default=60, ge=5, le=1440)
+
+    # --- Mail ---------------------------------------------------------------------
+    MAIL_TRANSPORT: Literal["outbox", "smtp"] = "outbox"
+    OUTBOX_DIR: Path = PROJECT_ROOT / ".dev-outbox"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_STARTTLS: bool = True
+    SMTP_FROM_EMAIL: str = "security@example.com"
+    SMTP_FROM_NAME: str = "CyberShield"
+
+    # --- Storage --------------------------------------------------------------------
+    REPORT_STORAGE_DIR: Path = BACKEND_ROOT / "var" / "reports"
+    REPORT_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+
+    # --- Retention --------------------------------------------------------------------
+    AUDIT_RETENTION_MONTHS: int = Field(default=24, ge=1, le=240)
+    SCAN_RETENTION_MONTHS: int = Field(default=12, ge=1, le=240)
+    AUDIT_PURGE_BATCH_SIZE: int = Field(default=AUDIT_PURGE_BATCH_DEFAULT, ge=1, le=AUDIT_PURGE_BATCH_HARD_MAX)
+
+    # --- Ownership verification ---------------------------------------------------------
+    VERIFICATION_CHALLENGE_TTL_HOURS: int = Field(default=24, ge=1, le=168)
+    VERIFICATION_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=20)
+
+    # --- Assessments ----------------------------------------------------------------------
+    SCAN_MAX_ADDITIONAL_ASSETS: int = Field(default=3, ge=0, le=3)
+    SCAN_BASE_TIMEOUT_SECONDS: int = Field(default=120, ge=10, le=1800)
+    SCAN_EXTRA_HOST_TIMEOUT_SECONDS: int = Field(default=60, ge=10, le=1800)
+    SCAN_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=60)
+    SCAN_READ_TIMEOUT_SECONDS: float = Field(default=10.0, ge=0.5, le=120)
+    SCAN_MAX_BODY_BYTES: int = Field(default=256 * 1024, ge=1024, le=4 * 1024 * 1024)
+    SCAN_MAX_REDIRECTS: int = Field(default=5, ge=0, le=10)
+    SCANNER_USER_AGENT: str = "CyberShield-Assessment/1.0"
+
+    # --- Rate limits ------------------------------------------------------------------------
+    LOGIN_RATE_LIMIT_PER_MINUTE: int = Field(default=5, ge=1, le=1000)
+    REGISTRATION_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=1000)
+    PASSWORD_RESET_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
+    VERIFICATION_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=1000)
+    SCAN_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
+    REPORT_RATE_LIMIT_PER_HOUR: int = Field(default=20, ge=1, le=1000)
+
+    # --- Egress ------------------------------------------------------------------------------
+    EGRESS_ALLOW_LOOPBACK_FOR_TESTS: bool = False
+
+    # --- Product text (owner-provided) ---------------------------------------------------------
+    ABUSE_CONTACT_EMAIL: str = "abuse@example.com"
+    LEGAL_AUP_PATH: Path | None = None
+
+    # --- Other ----------------------------------------------------------------------------------
+    CORS_ORIGINS: str = ""
+    DEMO_SEED_ENABLED: bool = False
+    MAX_REQUEST_BODY_BYTES: int = Field(default=1024 * 1024, ge=1024, le=10 * 1024 * 1024)
+    TRUSTED_PROXY: bool = False
+
+    # --- Validators --------------------------------------------------------------------------------
+
+    @field_validator("APP_BASE_URL")
+    @classmethod
+    def _strip_base_url(cls, value: str) -> str:
+        return value.rstrip("/")
+
+    @field_validator("CORS_ORIGINS")
+    @classmethod
+    def _no_wildcard_origin(cls, value: str) -> str:
+        origins = [item.strip() for item in value.split(",") if item.strip()]
+        if "*" in origins:
+            raise ValueError("CORS_ORIGINS must not contain '*'")
+        return ",".join(origins)
+
+    @model_validator(mode="after")
+    def _validate_environment(self) -> Settings:
+        if not self.DATABASE_URL:
+            raise ValueError("DATABASE_URL is required")
+        if self.APP_ENV == "production":
+            problems: list[str] = []
+            if self.MAIL_TRANSPORT == "outbox":
+                problems.append("MAIL_TRANSPORT=outbox is a development transport and is refused in production")
+            if self.EGRESS_ALLOW_LOOPBACK_FOR_TESTS:
+                problems.append("EGRESS_ALLOW_LOOPBACK_FOR_TESTS is a test-only setting and is refused in production")
+            if self.DEMO_SEED_ENABLED:
+                problems.append("DEMO_SEED_ENABLED is a development-only setting and is refused in production")
+            if self.CELERY_TASK_ALWAYS_EAGER:
+                problems.append("CELERY_TASK_ALWAYS_EAGER is a test-only setting and is refused in production")
+            if self.RATE_LIMIT_BACKEND != "redis":
+                problems.append("RATE_LIMIT_BACKEND must be 'redis' in production")
+            if not self.COOKIE_SECURE:
+                problems.append("COOKIE_SECURE must be true in production")
+            if not self.APP_BASE_URL.startswith("https://"):
+                problems.append("APP_BASE_URL must use https in production")
+            if not self.REDIS_URL and not self.CELERY_BROKER_URL:
+                problems.append("REDIS_URL or CELERY_BROKER_URL is required in production")
+            if self.API_DOCS_ENABLED is True:
+                problems.append("API_DOCS_ENABLED must not be true in production")
+            if self.MAIL_TRANSPORT == "smtp" and not (self.SMTP_HOST and self.SMTP_FROM_EMAIL):
+                problems.append("SMTP_HOST and SMTP_FROM_EMAIL are required when MAIL_TRANSPORT=smtp")
+            if problems:
+                raise ValueError("invalid production configuration: " + "; ".join(problems))
+        if self.APP_ENV != "production" and self.MAIL_TRANSPORT == "smtp" and not self.SMTP_HOST:
+            raise ValueError("SMTP_HOST is required when MAIL_TRANSPORT=smtp")
+        return self
+
+    # --- Derived values ---------------------------------------------------------------------------------
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
+
+    @property
+    def is_test(self) -> bool:
+        return self.APP_ENV == "test"
+
+    @property
+    def docs_enabled(self) -> bool:
+        if self.API_DOCS_ENABLED is not None:
+            return self.API_DOCS_ENABLED
+        return self.APP_ENV != "production"
+
+    @property
+    def broker_url(self) -> str:
+        return self.CELERY_BROKER_URL or self.REDIS_URL
+
+    @property
+    def result_backend(self) -> str:
+        return self.CELERY_RESULT_BACKEND or self.REDIS_URL
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [item.strip() for item in self.CORS_ORIGINS.split(",") if item.strip()]
+
+    @property
+    def session_idle_timeout_seconds(self) -> int:
+        return self.SESSION_IDLE_TIMEOUT_HOURS * 3600
+
+    @property
+    def session_absolute_timeout_seconds(self) -> int:
+        return self.SESSION_ABSOLUTE_TIMEOUT_DAYS * 86400
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings(_env_file=_env_files())  # type: ignore[call-arg]

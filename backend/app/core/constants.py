@@ -1,0 +1,65 @@
+"""Fixed values that are part of the approved design and are not configurable.
+
+These are kept in one place so that the database, the API, the scanner, and the
+tests cannot drift apart.
+"""
+
+from __future__ import annotations
+
+# --- Audit retention purge (plan Section 5.3, owner rule 8) -------------------
+# The database function `audit_retention_purge` refuses any batch limit outside
+# 1..AUDIT_PURGE_BATCH_HARD_MAX. The CLI default is AUDIT_PURGE_BATCH_DEFAULT.
+AUDIT_PURGE_BATCH_HARD_MAX = 100_000
+AUDIT_PURGE_BATCH_DEFAULT = 10_000
+
+# --- Ownership verification (plan Section 5.3) --------------------------------
+DNS_CHALLENGE_LABEL = "_cybershield-challenge"
+VERIFICATION_VALUE_PREFIX = "cybershield-verification="
+HTTP_CHALLENGE_PATH = "/.well-known/cybershield-verify.txt"
+VERIFICATION_TOKEN_BYTES = 32  # 256 bits, rendered as 43 base64url characters
+VERIFICATION_MAX_BODY_BYTES = 4096
+
+# --- Database roles (plan Section 5.3) -----------------------------------------
+APP_ROLE = "cybershield_app"
+PURGER_ROLE = "audit_purger"
+RETENTION_ROLE = "audit_retention"
+
+# --- Tenant context -------------------------------------------------------------
+# Both settings are transaction-local (set with `set_config(..., true)`), so a
+# pooled connection never carries one request's context into the next.
+TENANT_SETTING = "app.current_org_id"
+# Identifies the authenticated user before the organization is known. The only
+# use is the sign-in step, which has to find the caller's own membership row;
+# see migration 0002 for the row-level security policy that reads it.
+ACTOR_SETTING = "app.current_user_id"
+
+# --- Authorization attestation ---------------------------------------------------
+# The wording is owner-provided; the version is recorded with every attestation.
+ATTESTATION_VERSION = "2026-12-03.v1"
+
+# --- Rule catalog ----------------------------------------------------------------
+RULE_CATALOG_VERSION = "1.0.0"
+
+# --- Evidence bounds (plan Section 5.7) --------------------------------------------
+MAX_EVIDENCE_BYTES = 16 * 1024
+MAX_TEXT_LENGTH = 2000
+MAX_HEADER_VALUE_LENGTH = 512
+MAX_URL_LENGTH = 2048
+
+# --- Scanner request budget (plan Section 5.3) -------------------------------------
+MAX_HTTP_REQUESTS_PER_HOST = 4
+MAX_TLS_HANDSHAKES_PER_HOST = 12
+MAX_DNS_QUERIES_PER_HOST = 24
+
+# --- Severity and evidence vocabulary ------------------------------------------------
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+EVIDENCE_STATUSES = ("evidence_confirmed", "version_indicator", "informational")
+TRIAGE_STATUSES = ("open", "in_progress", "accepted", "false_positive", "resolved")
+ASSET_TYPES = ("website", "web_application")
+VERIFICATION_METHODS = ("dns_txt", "http_file")
+VERIFICATION_STATUSES = ("pending", "verified", "failed", "expired", "superseded", "cancelled")
+SCAN_STATUSES = ("queued", "running", "completed", "failed", "cancelled")
+SCAN_JOB_GROUPS = ("https", "tls", "headers", "cookies", "content", "metadata", "dns")
+SCAN_JOB_STATUSES = ("queued", "running", "completed", "failed", "skipped", "not_assessed")
+REPORT_STATUSES = ("queued", "generating", "ready", "failed", "missing")
+MEMBER_ROLES = ("owner", "admin", "analyst", "viewer")

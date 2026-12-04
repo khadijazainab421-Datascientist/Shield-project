@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (format, lint, types, tests, audit)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cybershield_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # tests/support/services.py adopts these containers instead of starting
+      # its own PostgreSQL and Redis, creates the three database roles and
+      # migrates the empty database to head (plan Section 5.8).
+      CYBERSHIELD_TEST_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/cybershield_test
+      CYBERSHIELD_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Format
+        run: ruff format --check app tools migrations tests
+
+      - name: Lint
+        run: ruff check app tools migrations tests
+
+      - name: Types
+        run: mypy
+
+      - name: Tests
+        run: pytest -q --cov=app --cov-report=term-missing:skip-covered
+
+      - name: Supply chain
+        run: pip-audit -r requirements.txt --strict
+
+  frontend:
+    name: Frontend (lint, types, build, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # The frontend is built in WP10. Until `frontend/package.json` exists this
+      # job checks the backend only; the steps below switch themselves on.
+      - name: Detect the frontend
+        id: detect
+        run: |
+          if [ -f package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "frontend/package.json is not in the repository yet; nothing to check."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        if: steps.detect.outputs.present == 'true'
+        run: npm ci
+
+      - name: Lint
+        if: steps.detect.outputs.present == 'true'
+        run: npm run lint
+
+      - name: Types
+        if: steps.detect.outputs.present == 'true'
+        run: npm run typecheck
+
+      - name: Build
+        if: steps.detect.outputs.present == 'true'
+        run: npm run build
+
+      - name: Supply chain
+        if: steps.detect.outputs.present == 'true'
+        run: npm audit --omit=dev --audit-level=high
