@@ -27,6 +27,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError, RateLimitedError
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE, SecurityMiddleware
+from app.modules.assets.router import router as assets_router
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
 from app.modules.organizations.router import router as organizations_router
@@ -144,6 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Feature routers are mounted under /api/v1 by the module that owns them.
     application.include_router(auth_router)
     application.include_router(organizations_router)
+    application.include_router(assets_router)
     return application
 
 

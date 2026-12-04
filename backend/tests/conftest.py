@@ -26,12 +26,14 @@ from app.core.dependencies import get_limiter
 from app.core.rate_limit import RateLimitResult
 from app.core.security import hash_password
 from app.main import create_app
+from app.modules.assets.probes import get_file_fetcher, get_txt_resolver
 from app.modules.auth.dependencies import get_mailer
 from app.modules.auth.models import User
 from app.modules.organizations.models import Organization
 from tests.support.factories import create_membership, create_user, unique_email
 from tests.support.http import STRONG_PASSWORD
 from tests.support.mailer import RecordingMailer
+from tests.support.probes import FakeFileFetcher, FakeTxtResolver
 from tests.support.services import Services, start, stop, truncate_all
 
 
@@ -162,6 +164,38 @@ def add_user(admin_session: Session, settings: Settings) -> Callable[..., User]:
         return user
 
     return factory
+
+
+@pytest.fixture()
+def resolver() -> FakeTxtResolver:
+    """Stands in for the DNS TXT lookup."""
+    return FakeTxtResolver()
+
+
+@pytest.fixture()
+def fetcher() -> FakeFileFetcher:
+    """Stands in for the HTTPS file fetch."""
+    return FakeFileFetcher()
+
+
+def use_fake_probes(app: FastAPI, resolver: FakeTxtResolver, fetcher: FakeFileFetcher) -> None:
+    app.dependency_overrides[get_txt_resolver] = lambda: resolver
+    app.dependency_overrides[get_file_fetcher] = lambda: fetcher
+
+
+@pytest.fixture()
+def api(client: TestClient, resolver: FakeTxtResolver, fetcher: FakeFileFetcher) -> TestClient:
+    """The real application with the two ownership probes replaced and rate limiting off."""
+    use_fake_probes(client.app, resolver, fetcher)
+    client.app.dependency_overrides[get_limiter] = lambda: UnlimitedLimiter()
+    return client
+
+
+@pytest.fixture()
+def limited_api(client: TestClient, resolver: FakeTxtResolver, fetcher: FakeFileFetcher) -> TestClient:
+    """The same application with the real rate limiter."""
+    use_fake_probes(client.app, resolver, fetcher)
+    return client
 
 
 @pytest.fixture()

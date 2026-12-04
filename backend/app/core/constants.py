@@ -24,6 +24,11 @@ VERIFICATION_VALUE_PREFIX = "cybershield-verification="
 HTTP_CHALLENGE_PATH = "/.well-known/cybershield-verify.txt"
 VERIFICATION_TOKEN_BYTES = 32  # 256 bits, rendered as 43 base64url characters
 VERIFICATION_MAX_BODY_BYTES = 4096
+# The verification probes use the assessment budget's connect and read timeouts.
+VERIFICATION_CONNECT_TIMEOUT_SECONDS = 5.0
+VERIFICATION_READ_TIMEOUT_SECONDS = 10.0
+VERIFICATION_DNS_TIMEOUT_SECONDS = 5.0
+VERIFICATION_USER_AGENT = "CyberShield-Verification/1.0"
 
 # --- Database roles (plan Section 5.3) -----------------------------------------
 APP_ROLE = "cybershield_app"

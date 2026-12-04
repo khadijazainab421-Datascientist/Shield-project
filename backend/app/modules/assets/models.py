@@ -74,6 +74,17 @@ class Asset(TimestampMixin, Base):
     attestation_version: Mapped[str | None] = mapped_column(String(50))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    @property
+    def is_scannable(self) -> bool:
+        """Whether an assessment may be created for this asset.
+
+        Only a verified asset that is not deleted qualifies. Changing the
+        target resets the asset to `pending_verification`, so "unchanged since
+        verification" needs no separate check. The rule is enforced where an
+        assessment is created; this property is its single definition.
+        """
+        return self.verification_status == "verified" and self.deleted_at is None
+
 
 class AssetVerification(TimestampMixin, Base):
     """One ownership challenge. Only the SHA-256 of the token is stored."""
