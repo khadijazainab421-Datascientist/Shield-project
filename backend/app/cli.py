@@ -5,12 +5,13 @@
     python -m app.cli members add <email> --org <slug> --role <role>
     python -m app.cli members set-role <email> --org <slug> --role <role>
     python -m app.cli members remove <email> --org <slug>
+    python -m app.cli users create <email> [--full-name <name>]
     python -m app.cli organizations purge
 
 The command line is a local process on the server. It is not mounted on any
-HTTP route and has no network listener (plan Section 5.3). The membership
-commands ask the operator to sign in with an existing account; shell access
-alone is not authorization.
+HTTP route and has no network listener (plan Section 5.3). The membership and
+account commands ask the operator to sign in with an existing account; shell
+access alone is not authorization.
 """
 
 from __future__ import annotations
@@ -129,6 +130,61 @@ def _cmd_members(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_users_create(args: argparse.Namespace) -> int:
+    """Create an account that belongs to no organization. The operator must sign in."""
+    import getpass
+
+    from app.core.errors import UnauthorizedError
+    from app.db.session import session_scope
+    from app.modules.auth import accounts
+    from app.modules.auth.service import RequestContext
+    from app.modules.organizations.membership import authenticate_operator
+
+    settings = get_settings()
+    context = RequestContext(ip_address=None, user_agent="cli")
+    operator_email = input("Operator email: ").strip()
+    password = getpass.getpass("Operator password: ")
+
+    with session_scope() as session:
+        try:
+            operator = authenticate_operator(
+                session, settings, email=operator_email, password=password, context=context
+            )
+        except UnauthorizedError as exc:
+            print(exc.message, file=sys.stderr)
+            return 1
+
+        def confirm(plan: accounts.PlannedUser) -> bool:
+            print(f"Operator:      {plan.operator.email} ({plan.operator_role.value})")
+            print(f"Organization:  {plan.organization.name} ({plan.organization.slug})")
+            print(f"New account:   {plan.email}")
+            print(f"Full name:     {plan.full_name or '(not set)'}")
+            print("Membership:    none (add it with `python -m app.cli members add`)")
+            return input("Create this account? Type 'yes' to confirm: ").strip().lower() == "yes"
+
+        try:
+            created = accounts.create_unassigned_user(
+                session,
+                settings,
+                operator=operator,
+                email=args.email,
+                full_name=args.full_name,
+                context=context,
+                confirm=confirm,
+            )
+        except accounts.UserCreationDenied as exc:
+            print(f"Refused: {exc.message}", file=sys.stderr)
+            return 1
+
+    if created is None:
+        print("No account was created.")
+        return 1
+    print(f"Audit entry: {created.audit_id}")
+    print("The account cannot sign in until it is added to an organization.")
+    print("The user sets their own password with 'Forgot password' on the sign-in page.")
+    return 0
+
+
 def _cmd_organizations_purge(_: argparse.Namespace) -> int:
     """Remove the data of every organization whose owner requested deletion."""
     from app.db.session import session_scope
@@ -173,6 +229,13 @@ def build_parser() -> argparse.ArgumentParser:
         if needs_role:
             command.add_argument("--role", required=True, help="owner, admin, analyst, or viewer")
         command.set_defaults(handler=_cmd_members)
+
+    users_parser = subparsers.add_parser("users", help="User accounts (the operator must sign in)")
+    users_subparsers = users_parser.add_subparsers(dest="users_command", required=True)
+    create_command = users_subparsers.add_parser("create", help="Create an account that belongs to no organization")
+    create_command.add_argument("email", help="Email address of the new account")
+    create_command.add_argument("--full-name", default=None, help="Full name of the new user")
+    create_command.set_defaults(handler=_cmd_users_create)
 
     organizations_parser = subparsers.add_parser("organizations", help="Organization maintenance")
     organizations_subparsers = organizations_parser.add_subparsers(dest="organizations_command", required=True)

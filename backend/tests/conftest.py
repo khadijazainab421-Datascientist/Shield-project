@@ -11,6 +11,7 @@ only the mailer is replaced, by one that records messages in memory.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -23,8 +24,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_limiter
 from app.core.rate_limit import RateLimitResult
+from app.core.security import hash_password
 from app.main import create_app
 from app.modules.auth.dependencies import get_mailer
+from app.modules.auth.models import User
+from app.modules.organizations.models import Organization
+from tests.support.factories import create_membership, create_user, unique_email
+from tests.support.http import STRONG_PASSWORD
 from tests.support.mailer import RecordingMailer
 from tests.support.services import Services, start, stop, truncate_all
 
@@ -107,6 +113,55 @@ def unlimited_client(client: TestClient) -> TestClient:
     """The same client with rate limiting switched off."""
     client.app.dependency_overrides[get_limiter] = lambda: UnlimitedLimiter()  # type: ignore[attr-defined]
     return client
+
+
+@pytest.fixture()
+def add_member(admin_session: Session, settings: Settings) -> Callable[..., User]:
+    """Create a user who can sign in, with a membership in an organization.
+
+    Members are arranged directly in the database: the only supported way to
+    create a second member is the operator command, which has its own tests.
+    """
+
+    def factory(
+        organization_id: uuid.UUID | str,
+        role: str,
+        *,
+        email: str | None = None,
+        full_name: str = "Member",
+    ) -> User:
+        user = create_user(
+            admin_session,
+            email or unique_email(role),
+            full_name=full_name,
+            password_hash=hash_password(STRONG_PASSWORD, settings),
+        )
+        organization = admin_session.get(Organization, organization_id)
+        assert organization is not None
+        create_membership(admin_session, organization, user, role=role)
+        # Committed, so the application can see the new member and nothing this
+        # session still holds open can block a request.
+        admin_session.commit()
+        return user
+
+    return factory
+
+
+@pytest.fixture()
+def add_user(admin_session: Session, settings: Settings) -> Callable[..., User]:
+    """Create a user who can sign in and belongs to no organization."""
+
+    def factory(*, email: str | None = None, full_name: str = "User") -> User:
+        user = create_user(
+            admin_session,
+            email or unique_email("user"),
+            full_name=full_name,
+            password_hash=hash_password(STRONG_PASSWORD, settings),
+        )
+        admin_session.commit()
+        return user
+
+    return factory
 
 
 @pytest.fixture()
