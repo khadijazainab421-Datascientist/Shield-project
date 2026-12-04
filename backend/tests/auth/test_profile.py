@@ -23,6 +23,8 @@ def test_me_returns_the_profile_organization_role_and_permissions(client: TestCl
         "id": body["organization"]["id"],
         "name": "Analytical Engines",
         "slug": "analytical-engines",
+        "created_at": body["organization"]["created_at"],
+        "updated_at": body["organization"]["updated_at"],
     }
     assert response.json()["role"] == "owner"
     assert response.json()["permissions"] == permissions_for(Role.OWNER)

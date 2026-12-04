@@ -12,6 +12,12 @@ from __future__ import annotations
 AUDIT_PURGE_BATCH_HARD_MAX = 100_000
 AUDIT_PURGE_BATCH_DEFAULT = 10_000
 
+# --- Organization purge (plan Section 5.3) -------------------------------------
+# Rows removed per transaction when an organization whose owner requested
+# deletion is purged. Each batch commits, so the command can be interrupted
+# and run again.
+ORGANIZATION_PURGE_BATCH_SIZE = 1000
+
 # --- Ownership verification (plan Section 5.3) --------------------------------
 DNS_CHALLENGE_LABEL = "_cybershield-challenge"
 VERIFICATION_VALUE_PREFIX = "cybershield-verification="

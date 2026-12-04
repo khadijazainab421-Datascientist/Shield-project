@@ -27,6 +27,8 @@ def record(
     *,
     action: str,
     organization: Organization | None = None,
+    organization_id: uuid.UUID | None = None,
+    organization_slug: str | None = None,
     actor_user_id: uuid.UUID | None = None,
     actor_role: str | None = None,
     resource_type: str | None = None,
@@ -48,17 +50,22 @@ def record(
     for an unknown address, for example). The insert policy allows it; no
     tenant can read it through the API.
     """
-    if organization is not None:
+    # `organization_id` and `organization_slug` name an organization that no
+    # longer exists (the purge of a deleted organization); `organization` is
+    # the row itself.
+    org_id = organization.id if organization is not None else organization_id
+    org_slug = organization.slug if organization is not None else organization_slug
+    if org_id is not None:
         # The insert policy requires the tenant context to match the row's organization.
         from app.db.session import set_tenant
 
-        set_tenant(session, organization.id)
+        set_tenant(session, org_id)
     entry_id = uuid.uuid4()
     session.execute(
         insert(AuditLog).values(
             id=entry_id,
-            organization_id=organization.id if organization else None,
-            organization_slug=organization.slug if organization else None,
+            organization_id=org_id,
+            organization_slug=org_slug,
             actor_user_id=actor_user_id,
             actor_role=actor_role,
             action=action,

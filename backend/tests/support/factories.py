@@ -42,8 +42,14 @@ def unique_slug(prefix: str = "org") -> str:
     return f"{prefix}-{uuid.uuid4().hex[:10]}"
 
 
-def create_user(session: Session, email: str | None = None, *, full_name: str = "Test User") -> User:
-    user = User(email=email or unique_email(), password_hash=PLACEHOLDER_PASSWORD_HASH, full_name=full_name)
+def create_user(
+    session: Session,
+    email: str | None = None,
+    *,
+    full_name: str = "Test User",
+    password_hash: str = PLACEHOLDER_PASSWORD_HASH,
+) -> User:
+    user = User(email=email or unique_email(), password_hash=password_hash, full_name=full_name)
     session.add(user)
     session.flush()
     return user
@@ -213,6 +219,124 @@ def create_finding(
     return finding
 
 
+def create_scan_job(
+    session: Session,
+    scan: Scan,
+    *,
+    hostname: str = "example.com",
+    check_group: str = "https",
+    status: str = "completed",
+) -> ScanJob:
+    job = ScanJob(
+        organization_id=scan.organization_id,
+        scan_id=scan.id,
+        hostname=hostname,
+        check_group=check_group,
+        status=status,
+    )
+    session.add(job)
+    session.flush()
+    return job
+
+
+def create_finding_event(
+    session: Session,
+    finding: Finding,
+    *,
+    event_type: str = "triage",
+    previous_status: str | None = "open",
+    new_status: str | None = "in_progress",
+    note: str | None = None,
+) -> FindingEvent:
+    event = FindingEvent(
+        organization_id=finding.organization_id,
+        finding_id=finding.id,
+        event_type=event_type,
+        previous_status=previous_status,
+        new_status=new_status,
+        note=note,
+    )
+    session.add(event)
+    session.flush()
+    return event
+
+
+def create_report(session: Session, organization: Organization, asset: Asset, scan: Scan) -> Report:
+    report = Report(
+        organization_id=organization.id,
+        scan_id=scan.id,
+        asset_id=asset.id,
+        status="ready",
+        storage_key=f"{organization.id}/{uuid.uuid4()}.pdf",
+        size_bytes=2048,
+        sha256=uuid.uuid4().hex + uuid.uuid4().hex,
+    )
+    session.add(report)
+    session.flush()
+    return report
+
+
+def create_notification(
+    session: Session, organization: Organization, user: User, *, kind: str = "scan_completed"
+) -> Notification:
+    notification = Notification(
+        organization_id=organization.id,
+        user_id=user.id,
+        type=kind,
+        title="Assessment completed",
+        body="The assessment finished.",
+    )
+    session.add(notification)
+    session.flush()
+    return notification
+
+
+def create_asset_verification(
+    session: Session,
+    organization: Organization,
+    asset: Asset,
+    *,
+    method: str = "dns_txt",
+    status: str = "verified",
+) -> AssetVerification:
+    verification = AssetVerification(
+        organization_id=organization.id,
+        asset_id=asset.id,
+        method=method,
+        status=status,
+        token_hash=sha256_hex(secrets.token_urlsafe(32)),
+        expires_at=now() + timedelta(hours=24),
+        verified_at=now() if status == "verified" else None,
+    )
+    session.add(verification)
+    session.flush()
+    return verification
+
+
+def create_asset_component(
+    session: Session,
+    organization: Organization,
+    asset: Asset,
+    scan: Scan,
+    *,
+    category: str = "server",
+    name: str = "nginx",
+    version: str = "1.26.0",
+) -> AssetComponent:
+    component = AssetComponent(
+        organization_id=organization.id,
+        asset_id=asset.id,
+        scan_id=scan.id,
+        category=category,
+        name=name,
+        version=version,
+        detection_source="response_header",
+    )
+    session.add(component)
+    session.flush()
+    return component
+
+
 def create_audit_log(
     session: Session,
     *,
@@ -252,12 +376,18 @@ __all__ = [
     "UserSession",
     "add_scope",
     "create_asset",
+    "create_asset_component",
+    "create_asset_verification",
     "create_audit_log",
     "create_email_token",
     "create_finding",
+    "create_finding_event",
     "create_membership",
+    "create_notification",
     "create_organization",
+    "create_report",
     "create_scan",
+    "create_scan_job",
     "create_session",
     "create_user",
     "now",

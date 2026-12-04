@@ -19,9 +19,9 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
-from typing import Any, Protocol, cast
+from typing import Protocol
 
-from sqlalchemy import CursorResult, Result, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,7 @@ from app.core.errors import AppError, ConflictError, NotFoundError, ServiceUnava
 from app.core.logging import get_logger
 from app.core.permissions import Role
 from app.core.security import generate_token, hash_password, sha256_hex, validate_password_policy, verify_password
+from app.db.helpers import rowcount, violates_constraint
 from app.db.session import set_actor, set_tenant
 from app.modules.audit.service import record
 from app.modules.auth.mailer import (
@@ -57,7 +58,7 @@ _SLUG_CLEANUP = re.compile(r"[^a-z0-9]+")
 
 @dataclass(frozen=True)
 class RequestContext:
-    ip_address: str
+    ip_address: str | None
     user_agent: str
 
 
@@ -122,17 +123,6 @@ def _dummy_hash(settings: Settings) -> str:
     return _dummy_password_hash(settings.ARGON2_MEMORY_COST, settings.ARGON2_TIME_COST, settings.ARGON2_PARALLELISM)
 
 
-def _rowcount(result: Result[Any]) -> int:
-    """Rows changed by an UPDATE or DELETE. `Session.execute` returns a `CursorResult` for those."""
-    return int(cast("CursorResult[Any]", result).rowcount)
-
-
-def _violates(exc: IntegrityError, constraint: str) -> bool:
-    """True when the error is a unique violation of the named constraint or index."""
-    diagnostic = getattr(exc.orig, "diag", None)
-    return getattr(diagnostic, "constraint_name", None) == constraint
-
-
 # --- Organizations ---------------------------------------------------------------
 
 
@@ -151,7 +141,7 @@ def create_organization(session: Session, *, name: str) -> Organization:
                 session.add(organization)
                 session.flush()
         except IntegrityError as exc:
-            if not _violates(exc, "uq_organizations_slug"):
+            if not violates_constraint(exc, "uq_organizations_slug"):
                 raise
             continue  # the slug is taken; the savepoint rollback removed the failed row
         return organization
@@ -296,7 +286,7 @@ def _consume_email_token(session: Session, raw_token: str, purpose: str) -> Emai
     )
     if token is None:
         raise AppError(INVALID_TOKEN_MESSAGE, code="invalid_token")
-    changed = _rowcount(
+    changed = rowcount(
         session.execute(
             update(EmailToken).where(EmailToken.id == token.id, EmailToken.used_at.is_(None)).values(used_at=now)
         )
@@ -307,14 +297,14 @@ def _consume_email_token(session: Session, raw_token: str, purpose: str) -> Emai
 
 
 def _organization_for(session: Session, user_id: uuid.UUID) -> Organization | None:
-    membership = _own_membership(session, user_id)
+    membership = own_membership(session, user_id)
     if membership is None:
         return None
     set_tenant(session, membership.organization_id)
     return session.get(Organization, membership.organization_id)
 
 
-def _own_membership(session: Session, user_id: uuid.UUID) -> OrganizationMember | None:
+def own_membership(session: Session, user_id: uuid.UUID) -> OrganizationMember | None:
     """The user's membership row, read before the tenant context exists (see migration 0002)."""
     set_actor(session, user_id)
     try:
@@ -348,7 +338,7 @@ def register(
             session.add(user)
             session.flush()
     except IntegrityError as exc:
-        if not _violates(exc, "uq_users_email_lower"):
+        if not violates_constraint(exc, "uq_users_email_lower"):
             raise
         raise ConflictError("An account with this email already exists.", details={"field": "email"}) from exc
 
@@ -393,20 +383,15 @@ def _record_failure(
     session.commit()
 
 
-def authenticate(
-    session: Session,
-    settings: Settings,
-    *,
-    email: str,
-    password: str,
-    context: RequestContext,
-    previous_token_hash: str | None = None,
-) -> AuthResult:
-    """Verify the password and start a new session.
+def verify_credentials(
+    session: Session, settings: Settings, *, email: str, password: str, context: RequestContext
+) -> User:
+    """Check an email and password against the lockout policy.
 
-    The caller applies the per-address rate limit before calling this function.
-    `previous_token_hash` is the hash of the session cookie the request carried,
-    if any: that session is revoked, so signing in always rotates the session.
+    Shared by sign-in and by the operator command, so both count failures the
+    same way. A failed attempt is committed together with its audit row before
+    the error is raised. A successful check resets the user's counters and
+    leaves the commit to the caller.
     """
     normalized = normalize_email(email)
     now = utcnow()
@@ -442,7 +427,28 @@ def authenticate(
 
     user.failed_login_attempts = 0
     user.locked_until = None
-    membership = _own_membership(session, user.id)
+    return user
+
+
+def authenticate(
+    session: Session,
+    settings: Settings,
+    *,
+    email: str,
+    password: str,
+    context: RequestContext,
+    previous_token_hash: str | None = None,
+) -> AuthResult:
+    """Verify the password and start a new session.
+
+    The caller applies the per-address rate limit before calling this function.
+    `previous_token_hash` is the hash of the session cookie the request carried,
+    if any: that session is revoked, so signing in always rotates the session.
+    """
+    user = verify_credentials(session, settings, email=email, password=password, context=context)
+    normalized = normalize_email(email)
+    now = utcnow()
+    membership = own_membership(session, user.id)
     organization = None
     if membership is not None:
         set_tenant(session, membership.organization_id)
@@ -667,6 +673,7 @@ __all__ = [
     "list_sessions",
     "logout",
     "normalize_email",
+    "own_membership",
     "register",
     "request_password_reset",
     "resend_verification",
@@ -676,5 +683,6 @@ __all__ = [
     "slugify",
     "update_profile",
     "utcnow",
+    "verify_credentials",
     "verify_email",
 ]

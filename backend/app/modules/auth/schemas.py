@@ -8,19 +8,30 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field
 
 from app.core.permissions import Role
+from app.core.schemas import DisplayName, MessageOut, StrictModel
+from app.modules.organizations.schemas import OrganizationOut
 
-# Display names: surrounding whitespace is removed before the length is checked,
-# so a name made of spaces is refused. Passwords are never stripped.
-DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+__all__ = [
+    "ChangePasswordRequest",
+    "DisplayName",
+    "EmailRequest",
+    "LoginRequest",
+    "MeOut",
+    "MessageOut",
+    "OrganizationOut",
+    "RegisterRequest",
+    "ResetPasswordRequest",
+    "SessionListOut",
+    "SessionOut",
+    "StrictModel",
+    "TokenRequest",
+    "UpdateProfileRequest",
+    "UserOut",
+]
 
 
 class RegisterRequest(StrictModel):
@@ -67,12 +78,6 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
-class OrganizationOut(BaseModel):
-    id: uuid.UUID
-    name: str
-    slug: str
-
-
 class SessionOut(BaseModel):
     id: uuid.UUID
     created_at: datetime
@@ -96,7 +101,3 @@ class MeOut(BaseModel):
 
 class SessionListOut(BaseModel):
     items: list[SessionOut]
-
-
-class MessageOut(BaseModel):
-    message: str

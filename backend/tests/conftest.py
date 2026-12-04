@@ -4,19 +4,36 @@ Every test that touches PostgreSQL or Redis depends on `services`, which starts
 them once per session, migrates the schema, and exports the application
 settings. Tests that write to the database depend on `clean_db` (directly or
 through `admin_session`), so each one starts from an empty schema.
+
+`client` talks to the real application against the test PostgreSQL and Redis;
+only the mailer is replaced, by one that records messages in memory.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 import redis
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
+from app.core.dependencies import get_limiter
+from app.core.rate_limit import RateLimitResult
+from app.main import create_app
+from app.modules.auth.dependencies import get_mailer
+from tests.support.mailer import RecordingMailer
 from tests.support.services import Services, start, stop, truncate_all
+
+
+class UnlimitedLimiter:
+    """Stands in for the rate limiter where a test is about a different control."""
+
+    def hit(self, key: str, limit: int, window_seconds: int) -> RateLimitResult:
+        return RateLimitResult(allowed=True, remaining=limit, retry_after=0)
 
 
 @pytest.fixture(scope="session")
@@ -65,3 +82,43 @@ def admin_session(admin_engine: Engine, clean_db: None) -> Iterator[Session]:
     finally:
         session.rollback()
         session.close()
+
+
+@pytest.fixture()
+def mailer() -> RecordingMailer:
+    return RecordingMailer()
+
+
+@pytest.fixture()
+def app(settings: Settings, mailer: RecordingMailer) -> FastAPI:
+    application = create_app(settings)
+    application.dependency_overrides[get_mailer] = lambda: mailer
+    return application
+
+
+@pytest.fixture()
+def client(app: FastAPI, clean_db: None, clean_redis: None) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture()
+def unlimited_client(client: TestClient) -> TestClient:
+    """The same client with rate limiting switched off."""
+    client.app.dependency_overrides[get_limiter] = lambda: UnlimitedLimiter()  # type: ignore[attr-defined]
+    return client
+
+
+@pytest.fixture()
+def make_client(app: FastAPI) -> Iterator[Callable[[], TestClient]]:
+    """A new client with its own cookie jar, for a second signed-in user."""
+
+    def factory() -> TestClient:
+        test_client = TestClient(app)
+        clients.append(test_client)
+        return test_client
+
+    clients: list[TestClient] = []
+    yield factory
+    for test_client in clients:
+        test_client.close()

@@ -21,6 +21,9 @@ RESEND_VERIFICATION_URL = "/api/v1/auth/resend-verification"
 FORGOT_PASSWORD_URL = "/api/v1/auth/forgot-password"
 RESET_PASSWORD_URL = "/api/v1/auth/reset-password"
 
+ORGANIZATION_URL = "/api/v1/organizations/current"
+MEMBERS_URL = "/api/v1/organizations/current/members"
+
 CSRF_COOKIE = "cybershield_csrf"
 SESSION_COOKIE = "cybershield_session"
 

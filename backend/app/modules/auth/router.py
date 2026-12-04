@@ -19,6 +19,7 @@ from app.core.rate_limit import RateLimiter, enforce
 from app.core.security import sha256_hex
 from app.db.session import get_db
 from app.modules.auth import service
+from app.modules.auth.cookies import clear_session_cookies, set_session_cookies
 from app.modules.auth.dependencies import Principal, get_current_principal, get_mailer
 from app.modules.auth.mailer import Mailer
 from app.modules.auth.models import User, UserSession
@@ -51,33 +52,13 @@ def _context(request: Request, settings: Settings) -> RequestContext:
 
 
 def _set_cookies(response: Response, result: AuthResult, settings: Settings) -> None:
-    max_age = settings.session_absolute_timeout_seconds
-    response.set_cookie(
-        settings.SESSION_COOKIE_NAME,
-        result.session_token,
-        max_age=max_age,
-        httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
-        path="/",
-        domain=settings.COOKIE_DOMAIN,
-    )
-    # Readable by the frontend so that it can send the token back in the header.
-    response.set_cookie(
-        settings.CSRF_COOKIE_NAME,
-        result.session.csrf_token,
-        max_age=max_age,
-        httponly=False,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
-        path="/",
-        domain=settings.COOKIE_DOMAIN,
+    set_session_cookies(
+        response, session_token=result.session_token, csrf_token=result.session.csrf_token, settings=settings
     )
 
 
 def _clear_cookies(response: Response, settings: Settings) -> None:
-    for name in (settings.SESSION_COOKIE_NAME, settings.CSRF_COOKIE_NAME):
-        response.delete_cookie(name, path="/", domain=settings.COOKIE_DOMAIN, samesite="lax")
+    clear_session_cookies(response, settings)
 
 
 def _me(user: User, organization: Organization, role: Role, user_session: UserSession) -> MeOut:
@@ -89,7 +70,13 @@ def _me(user: User, organization: Organization, role: Role, user_session: UserSe
             email_verified=user.email_verified_at is not None,
             created_at=user.created_at,
         ),
-        organization=OrganizationOut(id=organization.id, name=organization.name, slug=organization.slug),
+        organization=OrganizationOut(
+            id=organization.id,
+            name=organization.name,
+            slug=organization.slug,
+            created_at=organization.created_at,
+            updated_at=organization.updated_at,
+        ),
         role=role,
         permissions=permissions_for(role),
         session_id=user_session.id,

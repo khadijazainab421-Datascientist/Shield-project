@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     VERIFICATION_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=1000)
     SCAN_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
     REPORT_RATE_LIMIT_PER_HOUR: int = Field(default=20, ge=1, le=1000)
+    # Failed deletion confirmations are the only way to guess an owner's
+    # password with a stolen session, so they are limited per user.
+    ORGANIZATION_DELETE_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
 
     # --- Egress ------------------------------------------------------------------------------
     EGRESS_ALLOW_LOOPBACK_FOR_TESTS: bool = False
