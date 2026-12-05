@@ -58,6 +58,19 @@ class _Run:
     def cancelled(self) -> bool:
         return self.cancel is not None and self.cancel()
 
+    def started(self, host: str, group: str) -> None:
+        """Tell the progress sink that a check group has begun.
+
+        `ProgressSink` only requires `update`; a sink that does not implement
+        `started` simply never learns when a group begins, and the scan still
+        reports its result for every group.
+        """
+        if self.progress is None:
+            return
+        begin = getattr(self.progress, "started", None)
+        if callable(begin):
+            begin(host, group)
+
     def report(self, job: JobResult) -> None:
         if self.progress is not None:
             self.progress.update(job)
@@ -210,6 +223,7 @@ def _run_host(run: _Run, target: Target) -> HostResult:
             run.truncated = True
             result.jobs.extend(_skipped_jobs(run, host, GROUP_ORDER[position:], "deadline_exceeded"))
             break
+        run.started(ctx.host, group)
         outcome, job = _run_group(run, ctx, group)
         result.jobs.append(job)
         run.report(job)
@@ -297,6 +311,10 @@ class RecordingProgress:
     """A progress sink that keeps every job update, for tests and for the CLI."""
 
     jobs: list[JobResult] = field(default_factory=list)
+    begun: list[tuple[str, str]] = field(default_factory=list)
+
+    def started(self, host: str, group: str) -> None:
+        self.begun.append((host, group))
 
     def update(self, job: JobResult) -> None:
         self.jobs.append(job)

@@ -39,6 +39,8 @@ class Scan(TimestampMixin, Base):
         Index("ix_scans_organization_status", "organization_id", "status"),
         Index("ix_scans_asset_id", "asset_id"),
         Index("ix_scans_organization_created", "organization_id", "created_at"),
+        # The stale-scan reconciliation sweeps running scans by heartbeat age.
+        Index("ix_scans_status_heartbeat", "status", "heartbeat_at"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -54,6 +56,15 @@ class Scan(TimestampMixin, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+    # Set when a cancellation is requested for a running scan. The worker
+    # notices it between check groups and stops without storing a result. The
+    # worker never clears it: the flag is what makes a late completion lose to
+    # an earlier cancellation.
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last time the worker holding this scan was known to be alive. A
+    # running scan whose heartbeat is older than the stale threshold has lost
+    # its worker and is failed by the periodic reconciliation.
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ScanJob(TimestampMixin, Base):
@@ -113,6 +124,15 @@ class ScanScope(Base):
         CheckConstraint("role IN ('primary', 'additional')", name="role"),
         UniqueConstraint("scan_id", "hostname", name="uq_scan_scope_scan_id"),
         Index("ix_scan_scope_hostname", "organization_id", "hostname"),
+        # One active scan per hostname and organization: the database itself
+        # refuses a second queued or running scan whose scope overlaps.
+        Index(
+            "uq_scan_scope_active_hostname",
+            "organization_id",
+            "hostname",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+        ),
     )
 
     scan_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -122,3 +142,9 @@ class ScanScope(Base):
     )
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     hostname: Mapped[str] = mapped_column(String(253), nullable=False)
+    # Set when the scan is cancelled or finished. While it is NULL the row
+    # occupies its hostname for the organization, so that two active scans can
+    # never assess the same hostname (plan Section 5.3: one running assessment
+    # per hostname). Written by the API when a scan is created, by the worker
+    # when it finishes one, and by the reconciliation when it fails a stale one.
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -64,6 +64,28 @@ class Settings(BaseSettings):
     RATE_LIMIT_BACKEND: Literal["redis", "memory"] = "redis"
     CELERY_TASK_ALWAYS_EAGER: bool = False
 
+    # --- Assessment worker (WP5-B) ------------------------------------------------
+    # The worker connects as its own restricted role. When this is empty the
+    # worker refuses to start, so that an operator can never accidentally run
+    # it with the full application credentials.
+    WORKER_DATABASE_URL: str = ""
+    DB_WORKER_PASSWORD: str = ""
+    SCAN_QUEUE: str = "scans"
+    MAINTENANCE_QUEUE: str = "maintenance"
+    SCAN_SOFT_TIME_LIMIT_SECONDS: int = Field(default=330, ge=30, le=3600)
+    SCAN_HARD_TIME_LIMIT_SECONDS: int = Field(default=360, ge=60, le=3600)
+    # `acks_late` redelivers an unacknowledged task after the broker's
+    # visibility timeout. It must exceed the hard time limit with a margin for
+    # the final database commit, or a healthy long scan would be redelivered.
+    SCAN_VISIBILITY_TIMEOUT_SECONDS: int = Field(default=480, ge=120, le=7200)
+    # A running scan whose heartbeat is older than this has lost its worker.
+    SCAN_STALE_AFTER_SECONDS: int = Field(default=120, ge=30, le=3600)
+    SCAN_RECONCILE_INTERVAL_SECONDS: int = Field(default=60, ge=10, le=3600)
+    SCAN_HEARTBEAT_INTERVAL_SECONDS: int = Field(default=10, ge=1, le=300)
+    SCAN_TASK_MAX_RETRIES: int = Field(default=3, ge=0, le=10)
+    SCAN_TASK_RETRY_DELAY_SECONDS: int = Field(default=5, ge=1, le=300)
+    WORKER_CONCURRENCY: int = Field(default=1, ge=1, le=2)
+
     # --- Sessions and authentication ---------------------------------------------
     SESSION_COOKIE_NAME: str = "cybershield_session"
     CSRF_COOKIE_NAME: str = "cybershield_csrf"
@@ -198,6 +220,22 @@ class Settings(BaseSettings):
                 problems.append("DEMO_SEED_ENABLED is a development-only setting and is refused in production")
             if self.CELERY_TASK_ALWAYS_EAGER:
                 problems.append("CELERY_TASK_ALWAYS_EAGER is a test-only setting and is refused in production")
+            if not self.WORKER_DATABASE_URL:
+                problems.append(
+                    "WORKER_DATABASE_URL is required in production: the assessment worker "
+                    "must connect as its own restricted role"
+                )
+            if self.SCAN_HARD_TIME_LIMIT_SECONDS <= self.SCAN_SOFT_TIME_LIMIT_SECONDS:
+                problems.append("SCAN_HARD_TIME_LIMIT_SECONDS must exceed SCAN_SOFT_TIME_LIMIT_SECONDS")
+            if self.SCAN_VISIBILITY_TIMEOUT_SECONDS <= self.SCAN_HARD_TIME_LIMIT_SECONDS:
+                problems.append(
+                    "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed SCAN_HARD_TIME_LIMIT_SECONDS "
+                    "so that a healthy assessment is never redelivered"
+                )
+            if self.SCAN_STALE_AFTER_SECONDS <= self.SCAN_HEARTBEAT_INTERVAL_SECONDS * 3:
+                problems.append("SCAN_STALE_AFTER_SECONDS must exceed three heartbeat intervals")
+            if self.SCAN_RECONCILE_INTERVAL_SECONDS >= self.SCAN_STALE_AFTER_SECONDS:
+                problems.append("SCAN_RECONCILE_INTERVAL_SECONDS must be shorter than SCAN_STALE_AFTER_SECONDS")
             if self.RATE_LIMIT_BACKEND != "redis":
                 problems.append("RATE_LIMIT_BACKEND must be 'redis' in production")
             if not self.COOKIE_SECURE:

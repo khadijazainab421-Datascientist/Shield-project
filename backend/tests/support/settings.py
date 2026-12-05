@@ -17,6 +17,7 @@ def production_settings(**overrides: Any) -> dict[str, Any]:
         "DATABASE_URL": "postgresql+psycopg://cybershield_app:app-secret@db:5432/cybershield",
         "MIGRATION_DATABASE_URL": "postgresql+psycopg://migrator:migration-secret@db:5432/cybershield",
         "RETENTION_DATABASE_URL": "postgresql+psycopg://audit_retention:retention-secret@db:5432/cybershield",
+        "WORKER_DATABASE_URL": "postgresql+psycopg://cybershield_worker:worker-secret@db:5432/cybershield",
         "REDIS_URL": "redis://:redis-secret@redis:6379/0",
         "APP_BASE_URL": "https://cybershield.example.com",
         "COOKIE_SECURE": True,

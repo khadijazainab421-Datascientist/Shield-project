@@ -70,9 +70,19 @@ def test_postgres_data_survives_a_restart(tmp_path: Path) -> None:
 def test_bootstrap_roles_is_idempotent(tmp_path: Path) -> None:
     info = start_postgres(tmp_path)
     try:
-        first = bootstrap_roles(info.database_url, app_password="app-secret", retention_password="retention-secret")
-        assert set(first) <= {"cybershield_app", "audit_purger", "audit_retention"}
-        second = bootstrap_roles(info.database_url, app_password="app-secret", retention_password="retention-secret")
+        first = bootstrap_roles(
+            info.database_url,
+            app_password="app-secret",
+            retention_password="retention-secret",
+            worker_password="worker-secret",
+        )
+        assert set(first) <= {"cybershield_app", "audit_purger", "audit_retention", "cybershield_worker"}
+        second = bootstrap_roles(
+            info.database_url,
+            app_password="app-secret",
+            retention_password="retention-secret",
+            worker_password="worker-secret",
+        )
         assert second == []
         engine = create_engine(dev_services.role_url(info.database_url, "cybershield_app", "app-secret"))
         try:
@@ -124,12 +134,16 @@ def test_environment_file_is_written_with_owner_only_permissions(
     monkeypatch.setattr(dev_services, "ENV_FILE", env_file)
     database_url = "postgresql+psycopg://postgres@/cybershield?host=/tmp/socket"
 
-    dev_services._write_env(database_url, "redis://:redis-secret@127.0.0.1:1234/0", "app-secret", "retention-secret")
+    dev_services._write_env(
+        database_url, "redis://:redis-secret@127.0.0.1:1234/0", "app-secret", "retention-secret", "worker-secret"
+    )
 
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
     content = env_file.read_text()
     assert "DATABASE_URL=postgresql+psycopg://cybershield_app:app-secret@/cybershield?host=" in content
     assert "RETENTION_DATABASE_URL=postgresql+psycopg://audit_retention:retention-secret@/cybershield?host=" in content
+    assert "WORKER_DATABASE_URL=postgresql+psycopg://cybershield_worker:worker-secret@/cybershield?host=" in content
+    assert "DB_WORKER_PASSWORD=worker-secret" in content
     assert "MIGRATION_DATABASE_URL=postgresql+psycopg://postgres@/cybershield?host=" in content
     assert "REDIS_URL=redis://:redis-secret@127.0.0.1:1234/0" in content
     assert "MAIL_TRANSPORT=outbox" in content

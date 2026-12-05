@@ -192,6 +192,40 @@ def test_the_progress_sink_receives_every_job_in_order(harness: Harness) -> None
     assert all(job.duration_ms >= 0 for job in progress.jobs)
 
 
+def test_the_progress_sink_is_told_when_each_group_starts(harness: Harness) -> None:
+    progress = RecordingProgress()
+
+    harness.run(progress=progress)
+
+    # One start for every group that ran, in the same order as the results.
+    assert progress.begun == [(job.host, job.check_group) for job in progress.jobs]
+
+
+def test_a_group_that_does_not_run_is_never_reported_as_started(harness: Harness) -> None:
+    progress = RecordingProgress()
+
+    with pytest.raises(ScanCancelled):
+        harness.run(("example.com",), progress=progress, cancel=lambda: True)
+
+    assert progress.begun == []
+    assert {job.status for job in progress.jobs} == {"skipped"}
+
+
+def test_a_sink_without_a_started_method_still_receives_every_result(harness: Harness) -> None:
+    class Minimal:
+        def __init__(self) -> None:
+            self.jobs: list[object] = []
+
+        def update(self, job: object) -> None:
+            self.jobs.append(job)
+
+    progress = Minimal()
+
+    harness.run(("example.com",), progress=progress)  # type: ignore[arg-type]
+
+    assert len(progress.jobs) == len(GROUP_ORDER)
+
+
 def test_the_scope_may_be_written_in_another_case(harness: Harness) -> None:
     result = run_assessment(
         [Target("example.com")],

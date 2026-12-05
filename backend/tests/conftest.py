@@ -14,6 +14,7 @@ from __future__ import annotations
 import ssl
 import uuid
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 import redis
@@ -37,6 +38,7 @@ from tests.support.http import STRONG_PASSWORD
 from tests.support.mailer import RecordingMailer
 from tests.support.probes import FakeFileFetcher, FakeTxtResolver
 from tests.support.services import Services, start, stop, truncate_all
+from tests.support.worker import RecordingDispatcher, use_dispatcher, worker_tasks
 
 
 class UnlimitedLimiter:
@@ -198,6 +200,36 @@ def limited_api(client: TestClient, resolver: FakeTxtResolver, fetcher: FakeFile
     """The same application with the real rate limiter."""
     use_fake_probes(client.app, resolver, fetcher)
     return client
+
+
+@pytest.fixture(scope="session")
+def tasks() -> Any:
+    """The `app.worker.tasks` module.
+
+    Imported here, not by the test modules: loading it builds the Celery
+    application from the settings that `services` exports when the session starts.
+    """
+    return worker_tasks()
+
+
+@pytest.fixture()
+def dispatcher() -> RecordingDispatcher:
+    """Stands in for the broker: a created scan is recorded, not published."""
+    return RecordingDispatcher()
+
+
+@pytest.fixture()
+def scans_api(api: TestClient, dispatcher: RecordingDispatcher) -> TestClient:
+    """The real application with the ownership probes and the broker replaced, and rate limiting off."""
+    use_dispatcher(api.app, dispatcher)
+    return api
+
+
+@pytest.fixture()
+def limited_scans_api(limited_api: TestClient, dispatcher: RecordingDispatcher) -> TestClient:
+    """The same application with the real rate limiter."""
+    use_dispatcher(limited_api.app, dispatcher)
+    return limited_api
 
 
 @pytest.fixture()

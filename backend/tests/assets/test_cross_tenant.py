@@ -246,6 +246,7 @@ def test_no_asset_route_takes_an_organization_id(settings: Settings) -> None:
     assert paths == [
         "/api/v1/assets",
         "/api/v1/assets/{asset_id}",
+        "/api/v1/assets/{asset_id}/scans",
         "/api/v1/assets/{asset_id}/verifications",
         "/api/v1/assets/{asset_id}/verify",
         "/api/v1/assets/{asset_id}/verify/challenge",
