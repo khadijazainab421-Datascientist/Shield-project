@@ -90,3 +90,27 @@ def test_cors_origins_are_explicit_and_never_a_wildcard() -> None:
 
 def test_settings_are_cached() -> None:
     assert get_settings() is get_settings()
+
+
+def test_preview_frame_ancestors_must_be_explicit_origins() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    for invalid in (
+        "*",
+        "https://pane.example/path",
+        "pane.example",
+        "ftp://pane.example",
+        "https://u:p@pane.example",
+        "https://pane.example:0",
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**base, PREVIEW_FRAME_ANCESTORS=invalid)
+    settings = Settings(**base, PREVIEW_FRAME_ANCESTORS="  https://pane.example   http://localhost:5173 ")
+    assert settings.PREVIEW_FRAME_ANCESTORS == "https://pane.example http://localhost:5173"
+    assert Settings(**base).PREVIEW_FRAME_ANCESTORS == ""
+
+
+def test_production_refuses_preview_frame_ancestors() -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(**production_settings(PREVIEW_FRAME_ANCESTORS="https://pane.example"))
+    assert "PREVIEW_FRAME_ANCESTORS" in str(info.value)
+    assert "invalid production configuration" in str(info.value)

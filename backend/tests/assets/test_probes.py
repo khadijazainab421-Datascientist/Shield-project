@@ -1,20 +1,24 @@
 """The two ownership probes as units (plan Section 5.3, "Ownership verification").
 
 No network is used here: the system resolver is replaced with a fake dnspython
-resolver and the file fetch with an `httpx` mock transport. What is asserted is
-what the probes ask for (the exact name, URL, port, headers) and what they
-refuse (non-public destinations, redirects, oversized bodies).
+resolver, and the file fetch runs against a local HTTPS fixture server through
+the scanner's guarded client, with an injected resolver and connect function.
+What is asserted is what the probes ask for (the exact name, URL, port,
+headers), what they refuse (non-public destinations, redirects, oversized
+bodies), and that the connection can only go to the address the egress policy
+validated.
 """
 
 from __future__ import annotations
 
+import gzip
 import socket
-from collections.abc import Sequence
+import ssl
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar
 
 import dns.exception
 import dns.resolver
-import httpx
 import pytest
 
 from app.core.constants import (
@@ -37,8 +41,11 @@ from app.modules.assets.probes import (
     record_name,
     resolve_addresses,
 )
+from tests.support.certs import CertificateAuthority, default_leaf, server_context, trusted_context
+from tests.support.fixture_server import FixtureServer, Reply
 
 PUBLIC = ["93.184.216.34"]
+StartServer = Callable[..., FixtureServer]
 
 
 # --- Names, URLs, values ------------------------------------------------------------------
@@ -234,27 +241,16 @@ def test_resolve_addresses_asks_for_the_https_port(monkeypatch: pytest.MonkeyPat
 # --- HTTPS file -----------------------------------------------------------------------------
 
 
-class _Recorder:
-    """A mock transport that records the requests and answers with `response` or `error`."""
-
-    def __init__(self, response: httpx.Response | None = None, error: Exception | None = None) -> None:
-        self.response = response
-        self.error = error
-        self.requests: list[httpx.Request] = []
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        if self.error is not None:
-            raise self.error
-        assert self.response is not None
-        return self.response
+def _no_connection(address: str, port: int, timeout: float | None) -> socket.socket:
+    raise AssertionError("the probe must not connect")
 
 
 def _fetcher(
-    recorder: _Recorder,
+    server: FixtureServer | None = None,
     *,
     addresses: Sequence[str] = PUBLIC,
     resolve_error: Exception | None = None,
+    connect: Callable[[str, int, float | None], socket.socket] | None = None,
 ) -> tuple[HttpsFileFetcher, list[str]]:
     asked: list[str] = []
 
@@ -264,27 +260,35 @@ def _fetcher(
             raise resolve_error
         return addresses
 
-    return HttpsFileFetcher(resolve=resolve, transport=httpx.MockTransport(recorder)), asked
+    if connect is None:
+        connect = server.connect if server is not None else _no_connection
+    return HttpsFileFetcher(resolve=resolve, connect=connect, ssl_context=trusted_context()), asked
 
 
-def test_the_file_fetch_sends_one_plain_get_to_the_exact_url() -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"cybershield-verification=abc\n"))
-    fetcher, asked = _fetcher(recorder)
+def _challenge_server(start_server: StartServer, reply: Reply) -> FixtureServer:
+    server = start_server(ssl_context=server_context([default_leaf()]))
+    server.route(HTTP_CHALLENGE_PATH, reply)
+    return server
+
+
+def test_the_file_fetch_sends_one_plain_get_to_the_exact_url(start_server: StartServer) -> None:
+    server = _challenge_server(start_server, Reply.text("cybershield-verification=abc\n"))
+    fetcher, asked = _fetcher(server)
 
     result = fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt")
 
     assert result == FileFetch(status_code=200, body="cybershield-verification=abc\n")
     assert asked == ["example.com"]
-    assert len(recorder.requests) == 1
-    request = recorder.requests[0]
+    assert len(server.requests) == 1
+    request = server.requests[0]
     assert request.method == "GET"
-    assert str(request.url) == "https://example.com/.well-known/cybershield-verify.txt"
-    assert request.url.scheme == "https"
-    assert request.url.host == "example.com"
-    assert request.url.port in (None, 443)  # the default port for https
-    assert request.headers["user-agent"] == VERIFICATION_USER_AGENT
-    assert "cookie" not in request.headers
-    assert "authorization" not in request.headers
+    assert request.target == HTTP_CHALLENGE_PATH
+    assert request.host == "example.com"
+    assert request.sni == "example.com"
+    assert request.tls is True
+    assert request.header("user-agent") == VERIFICATION_USER_AGENT
+    assert not request.has("cookie")
+    assert not request.has("authorization")
 
 
 @pytest.mark.parametrize(
@@ -293,6 +297,7 @@ def test_the_file_fetch_sends_one_plain_get_to_the_exact_url() -> None:
         "http://example.com/.well-known/cybershield-verify.txt",
         "https://example.com:8443/.well-known/cybershield-verify.txt",
         "https://example.com:80/.well-known/cybershield-verify.txt",
+        "https://example.com:not-a-port/.well-known/cybershield-verify.txt",
         "https://user:secret@example.com/.well-known/cybershield-verify.txt",
         "https://user@example.com/.well-known/cybershield-verify.txt",
         "https:///.well-known/cybershield-verify.txt",
@@ -301,18 +306,18 @@ def test_the_file_fetch_sends_one_plain_get_to_the_exact_url() -> None:
     ],
 )
 def test_the_file_fetch_refuses_a_url_that_is_not_https_on_443(url: str) -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"x"))
-    fetcher, asked = _fetcher(recorder)
+    fetcher, asked = _fetcher()
 
     assert fetcher.fetch(url) == FileFetch(error="invalid_url")
     assert asked == []
-    assert recorder.requests == []
 
 
-def test_the_file_fetch_allows_the_default_https_port_spelled_out() -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"x"))
-    fetcher, _ = _fetcher(recorder)
+def test_the_file_fetch_allows_the_default_https_port_spelled_out(start_server: StartServer) -> None:
+    server = _challenge_server(start_server, Reply.text("x"))
+    fetcher, _ = _fetcher(server)
+
     assert fetcher.fetch("https://example.com:443/.well-known/cybershield-verify.txt").status_code == 200
+    assert server.requests[0].host == "example.com"
 
 
 @pytest.mark.parametrize(
@@ -328,52 +333,51 @@ def test_the_file_fetch_allows_the_default_https_port_spelled_out() -> None:
     ],
 )
 def test_the_file_fetch_refuses_a_non_public_destination(addresses: list[str]) -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"x"))
-    fetcher, asked = _fetcher(recorder, addresses=addresses)
+    fetcher, asked = _fetcher(addresses=addresses)
 
     assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
         error="destination_denied"
     )
-    assert asked == ["example.com"]
-    assert recorder.requests == []  # nothing is connected to
+    assert asked == ["example.com"]  # nothing is connected to
 
 
-def test_the_file_fetch_refuses_an_ip_literal_that_is_not_public() -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"x"))
-    fetcher, asked = _fetcher(recorder, addresses=["127.0.0.1"])
+@pytest.mark.parametrize(
+    "url", ["https://127.0.0.1/.well-known/cybershield-verify.txt", "https://[::1]/.well-known/cybershield-verify.txt"]
+)
+def test_the_file_fetch_refuses_an_ip_literal(url: str) -> None:
+    # An IP address is not a hostname: it is refused before any name is resolved.
+    fetcher, asked = _fetcher()
 
-    assert fetcher.fetch("https://[::1]/.well-known/cybershield-verify.txt") == FileFetch(error="destination_denied")
-    assert asked == ["::1"]
-    assert recorder.requests == []
+    assert fetcher.fetch(url) == FileFetch(error="invalid_url")
+    assert asked == []
 
 
 def test_the_file_fetch_reports_a_name_that_cannot_be_resolved() -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"x"))
-    fetcher, _ = _fetcher(recorder, resolve_error=OSError("Name or service not known"))
+    fetcher, _ = _fetcher(resolve_error=OSError("Name or service not known"))
 
     assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
         error="connection_failed"
     )
-    assert recorder.requests == []
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308, 400, 401, 403, 404, 410, 429, 500, 503])
-def test_the_file_fetch_does_not_follow_a_redirect_and_fails_on_any_other_status(status: int) -> None:
-    recorder = _Recorder(
-        httpx.Response(status, headers={"location": "https://elsewhere.example/.well-known/cybershield-verify.txt"})
-    )
-    fetcher, _ = _fetcher(recorder)
+def test_the_file_fetch_does_not_follow_a_redirect_and_fails_on_any_other_status(
+    start_server: StartServer, status: int
+) -> None:
+    location = "https://elsewhere.example/.well-known/cybershield-verify.txt"
+    server = _challenge_server(start_server, Reply(status=status, reason="Status", headers=(("Location", location),)))
+    fetcher, _ = _fetcher(server)
 
     result = fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt")
 
     assert result == FileFetch(status_code=status)  # the body is not read
-    assert len(recorder.requests) == 1
+    assert [request.target for request in server.requests] == [HTTP_CHALLENGE_PATH]  # one request only
 
 
-def test_the_file_fetch_accepts_a_body_at_the_limit() -> None:
+def test_the_file_fetch_accepts_a_body_at_the_limit(start_server: StartServer) -> None:
     body = b"x" * VERIFICATION_MAX_BODY_BYTES
-    recorder = _Recorder(httpx.Response(200, content=body))
-    fetcher, _ = _fetcher(recorder)
+    server = _challenge_server(start_server, Reply(headers=(("Content-Type", "text/plain"),), body=body))
+    fetcher, _ = _fetcher(server)
 
     result = fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt")
 
@@ -381,43 +385,115 @@ def test_the_file_fetch_accepts_a_body_at_the_limit() -> None:
     assert result.body is not None and len(result.body) == VERIFICATION_MAX_BODY_BYTES
 
 
-def test_the_file_fetch_refuses_a_body_over_the_limit() -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"x" * (VERIFICATION_MAX_BODY_BYTES + 1)))
-    fetcher, _ = _fetcher(recorder)
+def test_the_file_fetch_refuses_a_body_over_the_limit(start_server: StartServer) -> None:
+    body = b"x" * (VERIFICATION_MAX_BODY_BYTES + 1)
+    server = _challenge_server(start_server, Reply(headers=(("Content-Type", "text/plain"),), body=body))
+    fetcher, _ = _fetcher(server)
 
     assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
         status_code=200, error="response_too_large"
     )
 
 
-def test_the_file_fetch_decodes_a_body_that_is_not_utf8() -> None:
-    recorder = _Recorder(httpx.Response(200, content=b"\xff\xfe"))
-    fetcher, _ = _fetcher(recorder)
+def test_the_file_fetch_decodes_a_body_that_is_not_utf8(start_server: StartServer) -> None:
+    server = _challenge_server(start_server, Reply(headers=(("Content-Type", "text/plain"),), body=b"\xff\xfe"))
+    fetcher, _ = _fetcher(server)
+
     assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt").body == "\ufffd\ufffd"
+
+
+def test_the_file_fetch_decodes_a_gzip_body_and_caps_the_decoded_size(start_server: StartServer) -> None:
+    small = _challenge_server(start_server, Reply(headers=(("Content-Encoding", "gzip"),), body=gzip.compress(b"ok")))
+    large = _challenge_server(
+        start_server,
+        Reply(headers=(("Content-Encoding", "gzip"),), body=gzip.compress(b"x" * (VERIFICATION_MAX_BODY_BYTES * 4))),
+    )
+
+    assert _fetcher(small)[0].fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
+        200, body="ok"
+    )
+    assert _fetcher(large)[0].fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
+        status_code=200, error="response_too_large"
+    )
 
 
 @pytest.mark.parametrize(
     ("error", "reason"),
     [
-        (httpx.ConnectTimeout("timed out"), "connection_timeout"),
-        (httpx.ReadTimeout("timed out"), "connection_timeout"),
-        (httpx.PoolTimeout("timed out"), "connection_timeout"),
-        (httpx.ConnectError("[Errno 111] Connection refused"), "connection_refused"),
-        (httpx.ConnectError("TLS/SSL connection has been closed"), "connection_failed"),
-        (httpx.RemoteProtocolError("peer closed connection"), "connection_failed"),
-        (httpx.ReadError("connection reset"), "connection_failed"),
-        (httpx.UnsupportedProtocol("scheme"), "connection_failed"),
+        (TimeoutError("timed out"), "connection_timeout"),
+        (ConnectionRefusedError("[Errno 111] Connection refused"), "connection_refused"),
+        (OSError("Network is unreachable"), "connection_failed"),
+        (ssl.SSLError("TLS/SSL connection has been closed"), "connection_failed"),
     ],
 )
 def test_the_file_fetch_reports_transport_failures_as_reasons(error: Exception, reason: str) -> None:
-    recorder = _Recorder(error=error)
-    fetcher, _ = _fetcher(recorder)
+    def connect(address: str, port: int, timeout: float | None) -> socket.socket:
+        raise error
+
+    fetcher, _ = _fetcher(connect=connect)
+
+    assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(error=reason)
+    assert reason in FETCH_ERRORS
+
+
+def test_the_file_fetch_reports_a_certificate_that_is_not_trusted(start_server: StartServer) -> None:
+    other = CertificateAuthority()
+    server = start_server(ssl_context=server_context([other.issue("example.com")]))
+    server.route(HTTP_CHALLENGE_PATH, Reply.text("x"))
+    fetcher, _ = _fetcher(server)
+
+    assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
+        error="connection_failed"
+    )
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("reply", [Reply(raw=b"this is not http\r\n\r\n"), Reply(drop=True)])
+def test_the_file_fetch_reports_a_response_that_is_not_http(start_server: StartServer, reply: Reply) -> None:
+    server = _challenge_server(start_server, reply)
+    fetcher, _ = _fetcher(server)
+
+    assert fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt") == FileFetch(
+        error="connection_failed"
+    )
+
+
+def test_the_file_fetch_connects_only_to_the_validated_address(start_server: StartServer) -> None:
+    """DNS rebinding: later answers that point at a private address are never used."""
+    server = _challenge_server(start_server, Reply.text("cybershield-verification=abc"))
+    answers = iter([["93.184.216.34"], ["127.0.0.1"], ["10.0.0.5"]])
+    asked: list[str] = []
+    connected: list[tuple[str, int]] = []
+
+    def resolve(hostname: str) -> Sequence[str]:
+        asked.append(hostname)
+        return next(answers)
+
+    def connect(address: str, port: int, timeout: float | None) -> socket.socket:
+        connected.append((address, port))
+        return server.connect(address, port, timeout)
+
+    fetcher = HttpsFileFetcher(resolve=resolve, connect=connect, ssl_context=trusted_context())
 
     result = fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt")
 
-    assert result == FileFetch(error=reason)
-    assert reason in FETCH_ERRORS
-    assert len(recorder.requests) == 1
+    assert result == FileFetch(status_code=200, body="cybershield-verification=abc")
+    assert asked == ["example.com"]  # the name is resolved once
+    assert connected == [("93.184.216.34", 443)]  # and the socket goes to the validated address
+
+
+def test_the_file_fetch_ignores_proxy_environment_variables(
+    start_server: StartServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = _challenge_server(start_server, Reply.text("cybershield-verification=abc"))
+    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:1")  # a port nothing listens on
+    fetcher, _ = _fetcher(server)
+
+    result = fetcher.fetch("https://example.com/.well-known/cybershield-verify.txt")
+
+    assert result == FileFetch(status_code=200, body="cybershield-verification=abc")
+    assert len(server.requests) == 1
 
 
 def test_every_fetch_error_is_a_documented_reason() -> None:

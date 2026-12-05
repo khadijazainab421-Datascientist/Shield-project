@@ -114,6 +114,7 @@ MINIMUM_ROLE: dict[Action, Role] = {
 # can prove that every other route declares an action.
 PUBLIC_ROUTES: frozenset[str] = frozenset(
     {
+        "GET /",
         "GET /health/live",
         "GET /health/ready",
         "POST /auth/register",

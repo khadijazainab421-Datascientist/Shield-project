@@ -63,8 +63,9 @@ def test_an_action_outside_the_matrix_is_denied_for_every_role(monkeypatch: pyte
     assert all(allows(role, Action.ASSET_READ) is False for role in ROLES)
 
 
-def test_public_routes_are_the_documented_eight() -> None:
+def test_public_routes_are_the_documented_nine() -> None:
     assert {
+        "GET /",
         "GET /health/live",
         "GET /health/ready",
         "POST /auth/register",

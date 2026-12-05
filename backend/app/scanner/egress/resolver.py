@@ -82,7 +82,14 @@ class DnsResolver:
             raise ResolutionError("timeout", f"{rtype} {name}") from exc
         except dns.exception.DNSException as exc:
             raise ResolutionError("resolver_error", str(exc)) from exc
-        return [_record_to_string(record, rtype) for record in answer.rrset or []]
+        rrset = answer.rrset
+        if rrset is None:
+            return []
+        if rtype == "SOA":
+            # The owner name of an SOA record is the zone apex. It is carried by
+            # the answer's record set; the record data itself has no name.
+            return [str(rrset.name).rstrip(".").lower()] * len(rrset)
+        return [_record_to_string(record, rtype) for record in rrset]
 
 
 def _record_to_string(record: object, rtype: str) -> str:
@@ -101,8 +108,6 @@ def _record_to_string(record: object, rtype: str) -> str:
             f"protocol={int(getattr(record, 'protocol', 0))} "
             f"algorithm={int(getattr(record, 'algorithm', 0))}"
         )
-    if rtype == "SOA":
-        return str(getattr(record, "name", "")).rstrip(".")
     return str(record)
 
 

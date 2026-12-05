@@ -11,6 +11,7 @@ only the mailer is replaced, by one that records messages in memory.
 
 from __future__ import annotations
 
+import ssl
 import uuid
 from collections.abc import Callable, Iterator
 
@@ -31,6 +32,7 @@ from app.modules.auth.dependencies import get_mailer
 from app.modules.auth.models import User
 from app.modules.organizations.models import Organization
 from tests.support.factories import create_membership, create_user, unique_email
+from tests.support.fixture_server import FixtureServer
 from tests.support.http import STRONG_PASSWORD
 from tests.support.mailer import RecordingMailer
 from tests.support.probes import FakeFileFetcher, FakeTxtResolver
@@ -211,3 +213,18 @@ def make_client(app: FastAPI) -> Iterator[Callable[[], TestClient]]:
     yield factory
     for test_client in clients:
         test_client.close()
+
+
+@pytest.fixture()
+def start_server() -> Iterator[Callable[..., FixtureServer]]:
+    """Start local fixture servers (HTTP or HTTPS) and stop them when the test ends."""
+    servers: list[FixtureServer] = []
+
+    def factory(*, ssl_context: ssl.SSLContext | None = None) -> FixtureServer:
+        server = FixtureServer(ssl_context=ssl_context).start()
+        servers.append(server)
+        return server
+
+    yield factory
+    for server in servers:
+        server.stop()

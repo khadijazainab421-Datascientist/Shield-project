@@ -12,23 +12,21 @@ default implementations apply the limits the plan fixes for verification:
   capped at 4 KB, no cookies or credentials are sent, and the User-Agent is
   fixed.
 
-Before connecting, every address the hostname resolves to is checked and the
-fetch is refused if any of them is not a public address. That check is an
-interim control for this module only: it is not a substitute for the scanner's
-egress guard, which pins the connection to a validated address and is
-integrated in WP5.
+The file fetch goes through the scanner's guarded client (`SafeHttpClient`),
+the same component the assessments use. The hostname is resolved once, every
+address is classified by the egress policy, and the connection is pinned to a
+validated address, so DNS rebinding cannot move it to an address the policy
+did not validate. Proxy environment variables are never read.
 """
 
 from __future__ import annotations
 
-import ipaddress
 import socket
+import ssl
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit
-
-import httpx
 
 from app.core.constants import (
     DNS_CHALLENGE_LABEL,
@@ -40,6 +38,10 @@ from app.core.constants import (
     VERIFICATION_USER_AGENT,
     VERIFICATION_VALUE_PREFIX,
 )
+from app.scanner.egress.client import ConnectFn, SafeHttpClient, default_connect
+from app.scanner.egress.policy import EgressPolicy, classify_address, normalize_hostname
+from app.scanner.errors import EgressDenied, FetchError, ResolutionError
+from app.scanner.models import Budgets, Scope
 
 RESOLVER_NAME = "system"
 
@@ -137,121 +139,108 @@ def resolve_addresses(hostname: str) -> list[str]:
     return sorted(addresses)
 
 
+class _AddressResolver:
+    """Adapts `resolve_addresses` to the guarded client's `Resolver` interface."""
+
+    def __init__(self, resolve: Callable[[str], Sequence[str]]) -> None:
+        self._resolve = resolve
+        self._count = 0
+
+    @property
+    def query_count(self) -> int:
+        return self._count
+
+    def addresses(self, hostname: str, timeout: float) -> list[str]:
+        self._count += 1
+        try:
+            return list(self._resolve(hostname))
+        except OSError as exc:
+            raise ResolutionError("resolver_error", str(exc) or "the name could not be resolved") from exc
+
+    def records(self, name: str, rtype: str, timeout: float) -> list[str]:
+        raise ResolutionError("resolver_error", "record lookups are not part of the file probe")
+
+
+_FETCH_ERROR_BY_REASON = {"timeout": "connection_timeout", "connection_refused": "connection_refused"}
+
+
 class HttpsFileFetcher:
-    """Fetches the verification file once, with fixed limits and no redirect."""
+    """Fetches the verification file once, through the guarded client.
+
+    The connection goes to an address the egress policy validated for this
+    fetch. A redirect is not followed, the body is capped at 4 KB, and the
+    response is returned with its status code for the caller to interpret.
+    """
 
     def __init__(
         self,
         *,
         resolve: Callable[[str], Sequence[str]] = resolve_addresses,
-        transport: httpx.BaseTransport | None = None,
+        connect: ConnectFn = default_connect,
+        ssl_context: ssl.SSLContext | None = None,
     ) -> None:
         self._resolve = resolve
-        self._transport = transport
+        self._connect = connect
+        self._ssl_context = ssl_context
 
     def fetch(self, url: str) -> FileFetch:
-        parts = urlsplit(url)
-        if parts.scheme != "https" or parts.hostname is None or parts.port not in (None, 443):
+        try:
+            parts = urlsplit(url)
+            port = parts.port
+        except ValueError:
+            return FileFetch(error="invalid_url")
+        if parts.scheme != "https" or parts.hostname is None or port not in (None, 443):
             return FileFetch(error="invalid_url")
         if parts.username or parts.password:
             return FileFetch(error="invalid_url")
         try:
-            addresses = list(self._resolve(parts.hostname))
-        except OSError:
-            return FileFetch(error="connection_failed")
-        # Fail closed: one denied address is enough to refuse the fetch.
-        if not addresses or any(address_is_denied(address) for address in addresses):
-            return FileFetch(error="destination_denied")
-
-        timeout = httpx.Timeout(
-            connect=VERIFICATION_CONNECT_TIMEOUT_SECONDS,
-            read=VERIFICATION_READ_TIMEOUT_SECONDS,
-            write=VERIFICATION_CONNECT_TIMEOUT_SECONDS,
-            pool=VERIFICATION_CONNECT_TIMEOUT_SECONDS,
+            hostname = normalize_hostname(parts.hostname)
+        except EgressDenied:
+            # An IP literal or a name that is not a hostname is not a verification target.
+            return FileFetch(error="invalid_url")
+        client = SafeHttpClient(
+            resolver=_AddressResolver(self._resolve),
+            policy=EgressPolicy(allowed_ports=frozenset({443})),
+            budgets=Budgets(
+                connect_timeout=VERIFICATION_CONNECT_TIMEOUT_SECONDS,
+                read_timeout=VERIFICATION_READ_TIMEOUT_SECONDS,
+                fetch_deadline=VERIFICATION_CONNECT_TIMEOUT_SECONDS + VERIFICATION_READ_TIMEOUT_SECONDS,
+                dns_timeout=VERIFICATION_DNS_TIMEOUT_SECONDS,
+                max_body_bytes=VERIFICATION_MAX_BODY_BYTES,
+                max_decompressed_bytes=VERIFICATION_MAX_BODY_BYTES,
+                max_redirects=0,
+                max_requests_per_host=1,
+            ),
+            connect=self._connect,
+            ssl_context=self._ssl_context,
+            user_agent=VERIFICATION_USER_AGENT,
         )
         try:
-            with (
-                httpx.Client(
-                    transport=self._transport,
-                    follow_redirects=False,
-                    timeout=timeout,
-                    headers={"User-Agent": VERIFICATION_USER_AGENT},
-                ) as client,
-                client.stream("GET", url) as response,
-            ):
-                if response.status_code != 200:
-                    return FileFetch(status_code=response.status_code)
-                body = b""
-                for chunk in response.iter_bytes():
-                    body += chunk
-                    if len(body) > VERIFICATION_MAX_BODY_BYTES:
-                        return FileFetch(status_code=response.status_code, error="response_too_large")
-        except httpx.TimeoutException:
-            return FileFetch(error="connection_timeout")
-        except httpx.ConnectError as exc:
-            # The library reports a refused connection and a TLS failure as the same error.
-            refused = "refused" in str(exc).lower()
-            return FileFetch(error="connection_refused" if refused else "connection_failed")
-        except httpx.HTTPError:
+            response = client.fetch(url, scope=Scope((hostname,)), follow_redirects=False)
+        except EgressDenied:
+            return FileFetch(error="destination_denied")
+        except ResolutionError:
             return FileFetch(error="connection_failed")
-        return FileFetch(status_code=200, body=body.decode("utf-8", "replace"))
+        except FetchError as exc:
+            return FileFetch(error=_FETCH_ERROR_BY_REASON.get(exc.reason, "connection_failed"))
+        if response.status_code != 200:
+            return FileFetch(status_code=response.status_code)
+        if response.body_truncated:
+            return FileFetch(status_code=200, error="response_too_large")
+        return FileFetch(status_code=200, body=response.body.decode("utf-8", "replace"))
 
 
-# --- Destination check (interim; the scanner's egress guard replaces it in WP5) -------------
-
-_DENIED_IPV4 = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in (
-        "0.0.0.0/8",  # this network
-        "10.0.0.0/8",  # private
-        "100.64.0.0/10",  # carrier-grade NAT (cloud metadata endpoints live here too)
-        "127.0.0.0/8",  # loopback
-        "169.254.0.0/16",  # link-local, including 169.254.169.254
-        "172.16.0.0/12",  # private
-        "192.0.0.0/24",  # IETF protocol assignments
-        "192.0.2.0/24",  # documentation
-        "192.88.99.0/24",  # 6to4 relay anycast
-        "192.168.0.0/16",  # private
-        "198.18.0.0/15",  # benchmarking
-        "198.51.100.0/24",  # documentation
-        "203.0.113.0/24",  # documentation
-        "224.0.0.0/4",  # multicast
-        "240.0.0.0/4",  # reserved, including 255.255.255.255
-    )
-)
-_DENIED_IPV6 = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in (
-        "::/128",  # unspecified
-        "::1/128",  # loopback
-        "64:ff9b:1::/48",  # local-use NAT64
-        "100::/64",  # discard-only
-        "2001::/32",  # Teredo
-        "2001:db8::/32",  # documentation
-        "2002::/16",  # 6to4
-        "fc00::/7",  # unique local
-        "fe80::/10",  # link-local
-        "ff00::/8",  # multicast
-    )
-)
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# --- Destination check ---------------------------------------------------------------------
 
 
 def address_is_denied(address: str) -> bool:
-    """True when an address is not a public destination. An unreadable address is denied."""
-    try:
-        ip = ipaddress.ip_address(address)
-    except ValueError:
-        return True
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        elif ip.sixtofour is not None:
-            ip = ip.sixtofour
-        elif ip in _NAT64:
-            ip = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
-    networks = _DENIED_IPV4 if ip.version == 4 else _DENIED_IPV6
-    return any(ip in network for network in networks)
+    """True when an address is not a public destination. An unreadable address is denied.
+
+    This is the scanner's egress policy (`classify_address`); the guarded
+    client applies the same policy to every address of a hostname and fails
+    closed when any one of them is denied.
+    """
+    return classify_address(address) is not None
 
 
 # --- Dependencies ---------------------------------------------------------------------------

@@ -9,6 +9,10 @@ handled here, never by the HTTP library, so that each hop is re-validated.
 No cookies are stored or sent, no credentials are sent, the User-Agent is
 fixed, the response body is capped before and after decompression, and the
 connection is closed when the cap is reached.
+
+The client never reads proxy environment variables and never resolves a name
+itself: the only name resolution is the one whose result the policy validated
+for this fetch, and the socket goes to that address.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ import httpcore
 from app.scanner.egress.policy import EgressPolicy, NormalizedUrl, normalize_url
 from app.scanner.egress.redirects import REDIRECT_STATUSES, evaluate_redirect
 from app.scanner.egress.resolver import Resolver
-from app.scanner.errors import FetchError
+from app.scanner.errors import EgressDenied, FetchError
 from app.scanner.models import Budgets, HttpResponse, RedirectHop, Scope
 from app.scanner.redact import redact_url, truncate
 
@@ -39,6 +43,13 @@ DEFAULT_USER_AGENT = "CyberShield-Assessment/1.0"
 def default_connect(address: str, port: int, timeout: float | None) -> socket.socket:
     """Production transport: a plain TCP connection to the validated address."""
     return socket.create_connection((address, port), timeout=timeout)
+
+
+def default_ssl_context() -> ssl.SSLContext:
+    """The context for guarded HTTPS requests: system trust store, TLS 1.2 or later."""
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
 
 
 class PinnedNetworkBackend(httpcore.NetworkBackend):
@@ -126,22 +137,51 @@ class SafeHttpClient:
         self._resolver = resolver
         self._budgets = budgets or Budgets()
         self._connect = connect
-        self._ssl_context = ssl_context or ssl.create_default_context()
+        self._ssl_context = ssl_context or default_ssl_context()
         self._user_agent = user_agent
         self.request_count = 0
+        self._chains: dict[str, int] = {}
 
     # ------------------------------------------------------------------ public
 
-    def fetch(self, url: str, *, scope: Scope, follow_redirects: bool = True) -> HttpResponse:
-        """Fetch one URL with at most `budgets.max_redirects` validated redirect hops."""
+    @property
+    def policy(self) -> EgressPolicy:
+        return self._policy
+
+    def fetch(
+        self,
+        url: str,
+        *,
+        scope: Scope,
+        follow_redirects: bool = True,
+        deadline: float | None = None,
+    ) -> HttpResponse:
+        """Fetch one URL with at most `budgets.max_redirects` validated redirect hops.
+
+        The first URL must itself be inside the approved scope and on the
+        default port of its scheme. `deadline` is an optional monotonic time by
+        which the whole chain must be finished; the fetch's own deadline applies
+        when it is earlier.
+        """
         current = normalize_url(url, self._policy)
+        if not scope.allows(current.host):
+            raise EgressDenied("out_of_scope", current.host)
+        if current.port != current.default_port:
+            raise EgressDenied("port_not_allowed", f"{current.scheme} on port {current.port}")
+        used = self._chains.get(current.host, 0)
+        if used >= self._budgets.max_requests_per_host:
+            raise FetchError("request_budget_exhausted", f"{current.host} already used {used} fetch chains")
+        self._chains[current.host] = used + 1
         visited: set[str] = {current.url}
         hops: list[RedirectHop] = []
         started = time.monotonic()
+        limit = started + self._budgets.fetch_deadline
+        if deadline is not None:
+            limit = min(limit, deadline)
         for index in range(self._budgets.max_redirects + 1):
             addresses = self._resolver.addresses(current.host, self._budgets.dns_timeout)
             address = self._policy.addresses.check(current.host, addresses)
-            response = self._send(current, address, started + self._budgets.fetch_deadline)
+            response = self._send(current, address, limit)
             if follow_redirects and response.status_code in REDIRECT_STATUSES:
                 location = response.header("location")
                 decision = evaluate_redirect(current, response.status_code, location, scope, visited, self._policy)
@@ -173,11 +213,17 @@ class SafeHttpClient:
         if remaining <= 0:
             raise FetchError("timeout", "the fetch exceeded its total deadline")
         backend = PinnedNetworkBackend(self._connect, address, url.port)
-        pool = httpcore.ConnectionPool(
+        # One connection per request, used once. A connection pool would strip
+        # the cause from a failed connection, and the cause is what tells a
+        # refused connection, a timeout, and a certificate failure apart.
+        connection = httpcore.HTTPConnection(
+            origin=httpcore.Origin(
+                scheme=url.scheme.encode("ascii"),
+                host=url.host.encode("ascii"),
+                port=url.port,
+            ),
             ssl_context=self._ssl_context if url.scheme == "https" else None,
             network_backend=backend,
-            max_connections=1,
-            max_keepalive_connections=0,
             keepalive_expiry=0.0,
             http1=True,
             http2=False,
@@ -190,6 +236,8 @@ class SafeHttpClient:
             "pool": self._budgets.connect_timeout,
         }
         headers = [
+            # The Host header is built from the validated URL, never from input.
+            (b"Host", url.authority.encode("ascii")),
             (b"User-Agent", self._user_agent.encode("ascii", "replace")),
             (b"Accept", b"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
             (b"Accept-Encoding", b"gzip, deflate"),
@@ -197,7 +245,20 @@ class SafeHttpClient:
         ]
         started = time.monotonic()
         try:
-            with pool.stream("GET", url.request_url, headers=headers, extensions={"timeout": timeouts}) as response:
+            response = connection.handle_request(
+                httpcore.Request(
+                    method=b"GET",
+                    url=httpcore.URL(
+                        scheme=url.scheme.encode("ascii"),
+                        host=url.host.encode("ascii"),
+                        port=url.port,
+                        target=url.request_target.encode("ascii"),
+                    ),
+                    headers=headers,
+                    extensions={"timeout": timeouts},
+                )
+            )
+            try:
                 raw = bytearray()
                 truncated = False
                 for chunk in cast("Iterable[bytes]", response.stream):
@@ -212,8 +273,16 @@ class SafeHttpClient:
                 header_pairs = tuple(
                     (key.decode("latin-1"), value.decode("latin-1")) for key, value in response.headers
                 )
+                header_bytes = sum(len(key) + len(value) for key, value in header_pairs)
+                if header_bytes > self._budgets.max_response_header_bytes:
+                    raise FetchError(
+                        "response_headers_too_large",
+                        f"{header_bytes} bytes of response headers exceed the limit",
+                    )
                 reason = response.extensions.get("reason_phrase", b"")
                 reason_text = reason.decode("latin-1") if isinstance(reason, bytes) else str(reason)
+            finally:
+                response.close()
         except httpcore.TimeoutException as exc:
             raise FetchError("timeout", str(exc) or type(exc).__name__) from exc
         except httpcore.ConnectError as exc:
@@ -223,7 +292,7 @@ class SafeHttpClient:
         except httpcore.NetworkError as exc:
             raise FetchError("connection_failed", str(exc) or type(exc).__name__) from exc
         finally:
-            pool.close()
+            connection.close()
 
         encoding = None
         for key, value in header_pairs:
@@ -253,6 +322,8 @@ def _connect_error(exc: httpcore.ConnectError) -> FetchError:
         return FetchError("tls_error", str(cause))
     if isinstance(cause, (TimeoutError, socket.timeout)):
         return FetchError("timeout", str(cause) or "connect timed out")
+    if isinstance(cause, ConnectionRefusedError):
+        return FetchError("connection_refused", str(cause) or "connection refused")
     return FetchError("connection_failed", str(cause or exc) or "connection failed")
 
 

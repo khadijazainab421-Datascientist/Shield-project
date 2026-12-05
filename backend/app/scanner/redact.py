@@ -15,7 +15,9 @@ from urllib.parse import urlsplit, urlunsplit
 from app.core.constants import MAX_EVIDENCE_BYTES, MAX_HEADER_VALUE_LENGTH, MAX_TEXT_LENGTH, MAX_URL_LENGTH
 from app.core.redaction import redact_text
 
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Everything except the tab character: line breaks are removed as well, so that
+# stored evidence cannot carry a forged line into a text log.
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 _SENSITIVE_HEADERS = frozenset(
     {
         "authorization",

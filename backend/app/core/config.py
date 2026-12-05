@@ -11,6 +11,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -136,6 +137,10 @@ class Settings(BaseSettings):
     DEMO_SEED_ENABLED: bool = False
     MAX_REQUEST_BODY_BYTES: int = Field(default=1024 * 1024, ge=1024, le=10 * 1024 * 1024)
     TRUSTED_PROXY: bool = False
+    # Space-separated origins that may frame the static service index at `/`
+    # (a development preview pane). Empty means no origin may frame it. A
+    # production start fails when this is set.
+    PREVIEW_FRAME_ANCESTORS: str = ""
 
     # --- Validators --------------------------------------------------------------------------------
 
@@ -151,6 +156,33 @@ class Settings(BaseSettings):
         if "*" in origins:
             raise ValueError("CORS_ORIGINS must not contain '*'")
         return ",".join(origins)
+
+    @field_validator("PREVIEW_FRAME_ANCESTORS")
+    @classmethod
+    def _explicit_frame_ancestors(cls, value: str) -> str:
+        origins = value.split()
+        for origin in origins:
+            parts = urlsplit(origin)
+            try:
+                port = parts.port
+            except ValueError as exc:
+                raise ValueError("PREVIEW_FRAME_ANCESTORS contains an origin with an invalid port") from exc
+            if (
+                parts.scheme not in {"http", "https"}
+                or not parts.hostname
+                or parts.path
+                or parts.query
+                or parts.fragment
+                or parts.username is not None
+                or parts.password is not None
+                or port == 0
+                or origin != f"{parts.scheme}://{parts.netloc}"
+            ):
+                raise ValueError(
+                    "PREVIEW_FRAME_ANCESTORS must be a space-separated list of origins "
+                    "such as 'https://example.com' (no wildcard, no path, no credentials)"
+                )
+        return " ".join(origins)
 
     @model_validator(mode="after")
     def _validate_environment(self) -> Settings:
@@ -176,6 +208,8 @@ class Settings(BaseSettings):
                 problems.append("REDIS_URL or CELERY_BROKER_URL is required in production")
             if self.API_DOCS_ENABLED is True:
                 problems.append("API_DOCS_ENABLED must not be true in production")
+            if self.PREVIEW_FRAME_ANCESTORS:
+                problems.append("PREVIEW_FRAME_ANCESTORS is a preview-only setting and is refused in production")
             if self.MAIL_TRANSPORT == "smtp" and not (self.SMTP_HOST and self.SMTP_FROM_EMAIL):
                 problems.append("SMTP_HOST and SMTP_FROM_EMAIL are required when MAIL_TRANSPORT=smtp")
             if problems:

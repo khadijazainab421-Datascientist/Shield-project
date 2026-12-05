@@ -58,9 +58,22 @@ MAX_HEADER_VALUE_LENGTH = 512
 MAX_URL_LENGTH = 2048
 
 # --- Scanner request budget (plan Section 5.3) -------------------------------------
+# One "request" is one fetch chain: the initial request plus its validated
+# redirect hops (at most SCAN_MAX_REDIRECTS_PER_FETCH of them).
 MAX_HTTP_REQUESTS_PER_HOST = 4
 MAX_TLS_HANDSHAKES_PER_HOST = 12
 MAX_DNS_QUERIES_PER_HOST = 24
+SCAN_MAX_REDIRECTS_PER_FETCH = 5
+# One primary asset plus at most three additional assets (plan Section 5.3,
+# "Approved scope"). The API enforces the same limit before a scan is created.
+MAX_ASSESSMENT_HOSTNAMES = 4
+# A response header block larger than this is refused instead of being parsed.
+MAX_RESPONSE_HEADER_BYTES = 64 * 1024
+# HSTS benchmark used by HTTP-004: 18 weeks (plan Section 5.3).
+HSTS_BENCHMARK_MAX_AGE_SECONDS = 10_886_400
+# The window for "expires within 14 / 30 days" (TLS-006, TLS-007).
+CERTIFICATE_EXPIRY_CRITICAL_DAYS = 14
+CERTIFICATE_EXPIRY_WARNING_DAYS = 30
 
 # --- Severity and evidence vocabulary ------------------------------------------------
 SEVERITIES = ("critical", "high", "medium", "low", "info")

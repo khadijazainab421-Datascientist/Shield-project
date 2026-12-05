@@ -53,6 +53,7 @@ _IPV6_DENIED: tuple[tuple[str, str], ...] = (
     ("100::/64", "discard-only"),
     ("2001::/32", "Teredo"),
     ("2001:db8::/32", "documentation"),
+    ("2001:20::/28", "ORCHIDv2 (non-routable)"),
     ("2002::/16", "6to4"),
     ("fec0::/10", "site-local (deprecated)"),
     ("fc00::/7", "unique-local"),
@@ -156,15 +157,18 @@ class NormalizedUrl:
         return 443 if self.scheme == "https" else 80
 
     @property
+    def authority(self) -> str:
+        """The host, with the port only when it is not the scheme's default."""
+        return self.host if self.port == self.default_port else f"{self.host}:{self.port}"
+
+    @property
     def url(self) -> str:
-        authority = self.host if self.port == self.default_port else f"{self.host}:{self.port}"
         query = f"?{self.query}" if self.query else ""
-        return f"{self.scheme}://{authority}{self.path}{query}"
+        return f"{self.scheme}://{self.authority}{self.path}{query}"
 
     @property
     def origin(self) -> str:
-        authority = self.host if self.port == self.default_port else f"{self.host}:{self.port}"
-        return f"{self.scheme}://{authority}"
+        return f"{self.scheme}://{self.authority}"
 
     @property
     def request_target(self) -> str:
@@ -179,8 +183,7 @@ class NormalizedUrl:
     @property
     def request_url(self) -> str:
         """The URL handed to the HTTP library: same origin, encoded target."""
-        authority = self.host if self.port == self.default_port else f"{self.host}:{self.port}"
-        return f"{self.scheme}://{authority}{self.request_target}"
+        return f"{self.scheme}://{self.authority}{self.request_target}"
 
 
 def normalize_hostname(name: str) -> str:

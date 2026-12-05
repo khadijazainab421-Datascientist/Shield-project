@@ -45,7 +45,14 @@ class Scope:
 
 @dataclass(frozen=True)
 class Budgets:
-    """Hard limits for one assessment (plan Section 5.3, Assessment request budget)."""
+    """Hard limits for one assessment (plan Section 5.3, Assessment request budget).
+
+    `max_requests_per_host` counts fetch chains per hostname (the landing page
+    over HTTPS, the landing page over HTTP on port 80, `/robots.txt`, and
+    `/.well-known/security.txt`); each chain may follow at most `max_redirects`
+    validated hops. `total_seconds` is the limit for a single-host assessment;
+    every additional hostname in the approved scope adds `extra_host_seconds`.
+    """
 
     connect_timeout: float = 5.0
     read_timeout: float = 10.0
@@ -58,7 +65,9 @@ class Budgets:
     max_requests_per_host: int = 4
     max_tls_handshakes_per_host: int = 12
     max_dns_queries_per_host: int = 24
+    max_response_header_bytes: int = 64 * 1024
     total_seconds: float = 120.0
+    extra_host_seconds: float = 60.0
 
 
 @dataclass(frozen=True)

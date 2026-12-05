@@ -7,8 +7,9 @@ rules (plan Section 5.3, Assessment scope and cross-host redirects):
 - A cross-host redirect is followed only when its hostname is in the
   assessment's approved scope. Membership in the same organization is never a
   reason to follow one.
-- A redirect to a port other than 80 or 443, to a non-HTTP scheme, or to a URL
-  with credentials is not followed.
+- A redirect to a port other than the default port of its scheme (443 for
+  HTTPS, 80 for HTTP), to a non-HTTP scheme, or to a URL with credentials is
+  not followed.
 - A loop stops; the caller enforces the cap of five hops per fetch chain.
 """
 
@@ -55,6 +56,8 @@ def evaluate_redirect(
         candidate = normalize_url(candidate_raw, policy)
     except EgressDenied as exc:
         return RedirectDecision(False, None, exc.reason, redact_url(candidate_raw))
+    if candidate.port != candidate.default_port:
+        return RedirectDecision(False, None, "non_default_port", candidate.url)
     if candidate.scheme == "http" and current.scheme == "https":
         return RedirectDecision(False, None, "https_downgrade", candidate.url)
     if candidate.host != current.host:

@@ -42,3 +42,23 @@ class ScanCancelled(ScannerError):
 
     def __init__(self, detail: str = "") -> None:
         super().__init__("cancelled", detail)
+
+
+# Reasons that may clear on their own. A worker may retry these with backoff.
+# An egress denial, a scope violation, and a TLS verification failure are never
+# retried: the target's configuration or the policy would have to change.
+TRANSIENT_REASONS = frozenset(
+    {
+        "timeout",
+        "connection_failed",
+        "connection_refused",
+        "protocol_error",
+        "resolver_error",
+        "no_answer",
+    }
+)
+
+
+def is_transient(error: ScannerError) -> bool:
+    """True when the failure is a network condition that a retry may clear."""
+    return error.reason in TRANSIENT_REASONS
