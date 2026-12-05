@@ -138,7 +138,12 @@ def _components(admin_session: Session, asset_id: object) -> list[AssetComponent
     admin_session.expire_all()
     return list(
         admin_session.scalars(
-            select(AssetComponent).where(AssetComponent.asset_id == asset_id).order_by(AssetComponent.name)
+            select(AssetComponent)
+            .where(AssetComponent.asset_id == asset_id)
+            # Byte order, whatever the database collation: `ORDER BY name` alone follows
+            # the cluster locale, and CI's PostgreSQL is initialised with `en_US.utf8`,
+            # where "nginx" sorts before "WordPress".
+            .order_by(AssetComponent.name.collate("C"))
         )
     )
 
@@ -362,6 +367,7 @@ def test_components_are_replaced_by_what_the_latest_assessment_saw(
     resolver: FakeTxtResolver,
     admin_session: Session,
 ) -> None:
+    """Rows are read in byte order of their names, on a `C` and on a locale database alike."""
     arranged = arrange_scan(scans_api, mailer, resolver)
     plan = _plan(arranged)
     asset_id = arranged.assets[0]["id"]
