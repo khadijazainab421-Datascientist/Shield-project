@@ -1,0 +1,12 @@
+# CyberShield backend — development and test dependencies (pinned).
+# pgserver and redislite provide local PostgreSQL and Redis for development and
+# tests only. The application and the production images never import them (F5).
+-r requirements.txt
+pytest==9.2.0
+pytest-cov==7.1.0
+respx==0.23.1
+ruff==0.17.6
+mypy==2.4.1
+pip-audit==2.10.1
+pgserver==0.1.4
+redislite==6.2.912183

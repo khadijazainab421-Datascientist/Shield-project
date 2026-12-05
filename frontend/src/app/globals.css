@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Deep navy surfaces, dark cards, soft white text.
+     The page background is #071321. Surfaces sit just above it and borders
+     stay lighter, so cards, the sidebar and inputs remain distinct. */
+  --color-navy-950: #030910;
+  --color-navy-900: #071321;
+  --color-navy-850: #081624;
+  --color-navy-800: #0a1829;
+  --color-navy-700: #102238;
+  --color-navy-600: #182c4b;
+  --color-line: #172942;
+  --color-ink: #e9edf6;
+  --color-ink-muted: #9aa7c2;
+  --color-ink-faint: #6b7a99;
+
+  /* Orange accent and status colours. */
+  --color-accent: #ff5a1f;
+  --color-accent-400: #ff7a45;
+  --color-accent-600: #e0480f;
+  --color-ok: #2fbf71;
+  --color-warn: #f5b301;
+  --color-danger: #ef4d5a;
+  --color-info: #4aa8ff;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    background-color: var(--color-navy-900);
+    color: var(--color-ink);
+  }
+
+  body {
+    background-image:
+      radial-gradient(1100px 560px at 100% -10%, rgba(255, 90, 31, 0.09), transparent 60%),
+      radial-gradient(900px 520px at -10% 0%, rgba(74, 168, 255, 0.06), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  * {
+    border-color: var(--color-line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-navy-600) transparent;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.25s ease-out both;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.03) 25%,
+    rgba(255, 255, 255, 0.09) 37%,
+    rgba(255, 255, 255, 0.03) 63%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-scale-in,
+  .skeleton {
+    animation: none;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

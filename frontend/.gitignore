@@ -1,0 +1,18 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+out/
+build/
+
+# local environment
+.env
+.env*.local
+
+# generated
+next-env.d.ts
+*.tsbuildinfo
+
+# written by `next dev` (Next 16 agent rules); not part of the project
+/AGENTS.md

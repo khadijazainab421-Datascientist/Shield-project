@@ -1,0 +1,116 @@
+"""Configuration: defaults, bounds, and the production refusals (WP0)."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings, get_settings
+from app.core.constants import AUDIT_PURGE_BATCH_DEFAULT, AUDIT_PURGE_BATCH_HARD_MAX
+from tests.support.settings import production_settings
+
+
+def test_a_valid_production_configuration_is_accepted() -> None:
+    settings = Settings(**production_settings())
+    assert settings.is_production is True
+    assert settings.docs_enabled is False  # documentation is restricted in production
+    assert settings.broker_url == settings.REDIS_URL
+    assert settings.result_backend == settings.REDIS_URL
+
+
+@pytest.mark.parametrize(
+    ("overrides", "fragment"),
+    [
+        ({"MAIL_TRANSPORT": "outbox"}, "MAIL_TRANSPORT=outbox"),
+        ({"EGRESS_ALLOW_LOOPBACK_FOR_TESTS": True}, "EGRESS_ALLOW_LOOPBACK_FOR_TESTS"),
+        ({"DEMO_SEED_ENABLED": True}, "DEMO_SEED_ENABLED"),
+        ({"CELERY_TASK_ALWAYS_EAGER": True}, "CELERY_TASK_ALWAYS_EAGER"),
+        ({"RATE_LIMIT_BACKEND": "memory"}, "RATE_LIMIT_BACKEND"),
+        ({"COOKIE_SECURE": False}, "COOKIE_SECURE"),
+        ({"APP_BASE_URL": "http://cybershield.example.com"}, "APP_BASE_URL"),
+        ({"REDIS_URL": "", "CELERY_BROKER_URL": ""}, "REDIS_URL or CELERY_BROKER_URL"),
+        ({"API_DOCS_ENABLED": True}, "API_DOCS_ENABLED"),
+        ({"SMTP_HOST": ""}, "SMTP_HOST"),
+    ],
+)
+def test_production_refuses_development_and_test_settings(overrides: dict[str, object], fragment: str) -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(**production_settings(**overrides))
+    assert fragment in str(info.value)
+    assert "invalid production configuration" in str(info.value)
+
+
+def test_database_url_is_required() -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(_env_file=None, DATABASE_URL="")
+    assert "DATABASE_URL is required" in str(info.value)
+
+
+def test_documentation_flag() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    assert Settings(**base).docs_enabled is True
+    assert Settings(**base, API_DOCS_ENABLED=False).docs_enabled is False
+    assert Settings(**production_settings(API_DOCS_ENABLED=False)).docs_enabled is False
+
+
+def test_purge_batch_size_is_bounded_by_the_hard_maximum() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    assert Settings(**base).AUDIT_PURGE_BATCH_SIZE == AUDIT_PURGE_BATCH_DEFAULT
+    assert Settings(**base, AUDIT_PURGE_BATCH_SIZE=1).AUDIT_PURGE_BATCH_SIZE == 1
+    assert (
+        Settings(**base, AUDIT_PURGE_BATCH_SIZE=AUDIT_PURGE_BATCH_HARD_MAX).AUDIT_PURGE_BATCH_SIZE
+        == AUDIT_PURGE_BATCH_HARD_MAX
+    )
+    for invalid in (0, AUDIT_PURGE_BATCH_HARD_MAX + 1):
+        with pytest.raises(ValidationError):
+            Settings(**base, AUDIT_PURGE_BATCH_SIZE=invalid)
+
+
+def test_other_approved_bounds() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    with pytest.raises(ValidationError):
+        Settings(**base, PASSWORD_MIN_LENGTH=11)
+    with pytest.raises(ValidationError):
+        Settings(**base, SCAN_MAX_ADDITIONAL_ASSETS=4)
+    with pytest.raises(ValidationError):
+        Settings(**base, VERIFICATION_MAX_ATTEMPTS=0)
+    assert Settings(**base, PASSWORD_MIN_LENGTH=12).PASSWORD_MIN_LENGTH == 12
+    assert Settings(**base, SCAN_MAX_ADDITIONAL_ASSETS=3).SCAN_MAX_ADDITIONAL_ASSETS == 3
+
+
+def test_cors_origins_are_explicit_and_never_a_wildcard() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    with pytest.raises(ValidationError):
+        Settings(**base, CORS_ORIGINS="*")
+    with pytest.raises(ValidationError):
+        Settings(**base, CORS_ORIGINS="https://app.example.com,*")
+    settings = Settings(**base, CORS_ORIGINS="https://app.example.com, https://admin.example.com")
+    assert settings.cors_origins == ["https://app.example.com", "https://admin.example.com"]
+
+
+def test_settings_are_cached() -> None:
+    assert get_settings() is get_settings()
+
+
+def test_preview_frame_ancestors_must_be_explicit_origins() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    for invalid in (
+        "*",
+        "https://pane.example/path",
+        "pane.example",
+        "ftp://pane.example",
+        "https://u:p@pane.example",
+        "https://pane.example:0",
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**base, PREVIEW_FRAME_ANCESTORS=invalid)
+    settings = Settings(**base, PREVIEW_FRAME_ANCESTORS="  https://pane.example   http://localhost:5173 ")
+    assert settings.PREVIEW_FRAME_ANCESTORS == "https://pane.example http://localhost:5173"
+    assert Settings(**base).PREVIEW_FRAME_ANCESTORS == ""
+
+
+def test_production_refuses_preview_frame_ancestors() -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(**production_settings(PREVIEW_FRAME_ANCESTORS="https://pane.example"))
+    assert "PREVIEW_FRAME_ANCESTORS" in str(info.value)
+    assert "invalid production configuration" in str(info.value)

@@ -1,0 +1,10 @@
+# Development-only feasibility spikes. These are NOT application dependencies.
+# The application depends on celery[redis]; see the Phase 1 plan, Section 3.1.
+pgserver==0.1.4
+redislite==6.2.912183
+SQLAlchemy==2.1.9
+psycopg[binary]==3.3.9
+alembic==1.20.1
+celery[redis]==5.7.0
+redis==8.2.0
+packaging==26.3
