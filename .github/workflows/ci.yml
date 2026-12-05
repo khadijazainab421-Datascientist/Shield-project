@@ -46,6 +46,17 @@ jobs:
       # migrates the empty database to head (plan Section 5.8).
       CYBERSHIELD_TEST_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/cybershield_test
       CYBERSHIELD_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+      # pytest imports app.main while it collects the tests, and that module
+      # builds the ASGI application at import time, which validates the
+      # settings. A fresh checkout has no backend/.env.development, so
+      # DATABASE_URL has to be in the environment before the first fixture
+      # runs. This is a test-only placeholder for the isolated test database
+      # above, without a password, so it cannot open a connection: the fixture
+      # replaces it with the application-role URL it generates (random
+      # password) before any engine is created. Every other setting is
+      # exported by tests/support/services.py.
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://cybershield_app@127.0.0.1:5432/cybershield_test
     defaults:
       run:
         working-directory: backend
