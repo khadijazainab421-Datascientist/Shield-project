@@ -12,13 +12,15 @@ from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.core.constants import SCAN_JOB_GROUPS
 from app.modules.assets.models import Asset
+from app.modules.auth.models import User
 from app.modules.scans.models import Scan, ScanJob, ScanScope
+from app.modules.scans.persistence import notify_user
 from app.worker.db import worker_session_scope
 from tests.support.factories import add_scope, create_asset, create_organization, create_scan, now
 from tests.support.http import STRONG_PASSWORD
@@ -30,6 +32,7 @@ from tests.support.worker import (
     cancel_url,
     create_verified_asset,
     csrf,
+    scan_notifications,
     sign_in_verified,
     start_scan,
 )
@@ -215,3 +218,53 @@ def test_the_worker_sees_only_the_organization_of_its_transaction(
             assert session.get(Scan, other.scan_id) is None
             assert {row.hostname for row in session.scalars(select(ScanScope))} == {arranged.assets[0]["hostname"]}
             assert {row.organization_id for row in session.scalars(select(Asset))} == {arranged.organization_id}
+
+
+def test_the_worker_may_never_read_users(
+    scans_api: TestClient,
+    mailer: RecordingMailer,
+    resolver: FakeTxtResolver,
+    admin_session: Session,
+) -> None:
+    """The worker never reads a user row, so it is granted nothing on `users`.
+
+    `users` carries no row-level security: a grant there would expose every
+    organization's email addresses, password hashes, and login security data to
+    the role that runs assessments.
+    """
+    arranged = arrange_scan(scans_api, mailer, resolver, hosts=("example.com",))
+
+    granted = admin_session.scalar(text("SELECT has_table_privilege('cybershield_worker', 'users', 'SELECT')"))
+    assert granted is False
+    with pytest.raises(ProgrammingError) as info, worker_session_scope(arranged.organization_id) as session:
+        session.execute(select(User.email, User.password_hash, User.failed_login_attempts, User.locked_until))
+    assert "permission denied" in str(info.value).lower()
+
+
+def test_the_worker_notifies_the_requesting_user_without_reading_users(
+    scans_api: TestClient,
+    mailer: RecordingMailer,
+    resolver: FakeTxtResolver,
+    admin_session: Session,
+) -> None:
+    """The only statement that names a user is the notification, and it is an INSERT.
+
+    The foreign key is checked by the database, as the table owner, so the
+    worker role needs no SELECT on `users` to store a notification.
+    """
+    arranged = arrange_scan(scans_api, mailer, resolver, hosts=("example.com",))
+
+    with worker_session_scope(arranged.organization_id) as session:
+        notify_user(
+            session,
+            organization_id=arranged.organization_id,
+            user_id=arranged.user_id,
+            kind="scan_completed",
+            title="Assessment completed",
+            body="The assessment finished.",
+            payload={"scan_id": str(arranged.scan_id)},
+        )
+
+    assert [(row.organization_id, row.user_id) for row in scan_notifications(admin_session)] == [
+        (arranged.organization_id, arranged.user_id)
+    ]

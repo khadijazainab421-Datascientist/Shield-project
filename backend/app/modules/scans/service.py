@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Callable, Sequence
 
 from sqlalchemy import case, exists, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -131,19 +132,30 @@ def create_scan(
         },
     )
     session.add(scan)
-    for asset in assets:
-        session.add(
-            ScanScope(
-                scan_id=scan.id,
-                asset_id=asset.id,
-                organization_id=organization_id,
-                role="primary" if asset is primary else "additional",
-                hostname=asset.hostname,
-            )
-        )
+    # The scope rows are inserted one at a time, in hostname order. Every
+    # request then takes the partial unique index's locks in the same order, so
+    # two requests whose scopes overlap cannot wait for each other and
+    # deadlock, whatever order the caller listed the assets in. The index still
+    # decides which request wins: the loser waits for the winner's commit and
+    # is refused by the unique index.
+    scope_rows = sorted(
+        (
+            {
+                "scan_id": scan.id,
+                "asset_id": asset.id,
+                "organization_id": organization_id,
+                "role": "primary" if asset is primary else "additional",
+                "hostname": asset.hostname,
+            }
+            for asset in assets
+        ),
+        key=lambda row: (row["hostname"], row["asset_id"]),
+    )
     try:
         with session.begin_nested():
-            session.flush()
+            session.flush()  # the scan row every scope row refers to
+            for row in scope_rows:
+                session.execute(pg_insert(ScanScope).values(**row))
     except IntegrityError as exc:
         # Another request created a scan for one of these hostnames first. The
         # partial unique index on the scope is what makes that impossible to miss.

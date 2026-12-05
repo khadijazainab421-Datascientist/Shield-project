@@ -8,17 +8,19 @@ can be inspected in the database.
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import Engine, event, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.constants import SCAN_ERROR_ENQUEUE_FAILED, SCAN_JOB_GROUPS
+from app.db.session import get_engine
 from app.modules.audit.models import AuditLog
 from app.modules.organizations.models import Organization
 from app.modules.scans.models import Scan, ScanJob, ScanScope
@@ -38,6 +40,7 @@ from tests.support.worker import (
     sign_in_verified,
     start_scan,
     use_dispatcher,
+    wait_for_blocked_lock,
 )
 
 pytestmark = pytest.mark.integration
@@ -473,3 +476,111 @@ def test_only_one_of_two_simultaneous_requests_for_a_hostname_wins(
     admin_session.expire_all()
     assert admin_session.scalar(select(func.count()).select_from(Scan)) == 1
     assert admin_session.scalar(select(func.count()).select_from(ScanScope)) == 1
+
+
+_SCOPE_INSERT = "INSERT INTO scan_scope"
+
+
+class _HoldSecondScopeRow:
+    """Pauses each request just before it inserts its second scope row.
+
+    A request continues as soon as the other request has inserted its first
+    scope row, or is already waiting for a lock this request holds. Both
+    requests therefore hold one hostname before either asks for its second.
+    """
+
+    def __init__(self, admin_engine: Engine) -> None:
+        self._admin_engine = admin_engine
+        self._guard = threading.Lock()
+        self._first_rows = 0
+        self._both_hold_one = threading.Event()
+
+    def before(self, conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool) -> None:
+        if _SCOPE_INSERT in statement and conn.info.get("scope_rows", 0) == 1:
+            self._wait_for_the_other_request()
+
+    def after(self, conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool) -> None:
+        if _SCOPE_INSERT not in statement:
+            return
+        rows = conn.info.get("scope_rows", 0) + 1
+        conn.info["scope_rows"] = rows
+        if rows == 1:
+            with self._guard:
+                self._first_rows += 1
+                if self._first_rows == 2:
+                    self._both_hold_one.set()
+
+    def _wait_for_the_other_request(self) -> None:
+        deadline = time.monotonic() + 15.0
+        while not self._both_hold_one.is_set() and time.monotonic() < deadline:
+            if wait_for_blocked_lock(self._admin_engine, timeout=0.05):
+                return
+
+
+def test_two_simultaneous_overlapping_scopes_in_opposite_order_cannot_deadlock(
+    api: TestClient,
+    make_client: Callable[[], TestClient],
+    mailer: RecordingMailer,
+    resolver: FakeTxtResolver,
+    dispatcher: RecordingDispatcher,
+    admin_session: Session,
+    admin_engine: Engine,
+) -> None:
+    """Two multi-hostname scopes in opposite order: one is created, the other is refused.
+
+    Each request is held until both hold one hostname. Written in the order the
+    caller listed the assets, the two requests would then wait for each other
+    and PostgreSQL would end one with a deadlock. `create_scan` writes the scope
+    in hostname order, so the loser waits for the winner and the partial unique
+    index refuses it: `409 scan_already_active`, with nothing left behind.
+    """
+    use_dispatcher(api.app, dispatcher)
+    first = make_client()
+    second = make_client()
+    body = sign_in_verified(first, mailer)
+    one = create_verified_asset(first, resolver, hostname="one.example.com")
+    two = create_verified_asset(first, resolver, hostname="two.example.com")
+    assert login(second, body["user"]["email"]).status_code == 200
+
+    results: list[Any] = []
+    barrier = threading.Barrier(2)
+
+    def request(client: TestClient, primary: dict[str, Any], additional: dict[str, Any]) -> None:
+        barrier.wait()
+        results.append(start_scan(client, primary["id"], [additional["id"]]))
+
+    engine = get_engine()
+    hold = _HoldSecondScopeRow(admin_engine)
+    event.listen(engine, "before_cursor_execute", hold.before)
+    event.listen(engine, "after_cursor_execute", hold.after)
+    try:
+        threads = [
+            threading.Thread(target=request, args=(first, one, two)),
+            threading.Thread(target=request, args=(second, two, one)),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+    finally:
+        event.remove(engine, "before_cursor_execute", hold.before)
+        event.remove(engine, "after_cursor_execute", hold.after)
+
+    assert len(results) == 2
+    statuses = sorted(response.status_code for response in results)
+    assert statuses == [201, 409], [response.text for response in results]
+    refused = next(response for response in results if response.status_code == 409).json()["error"]
+    assert refused["code"] == "scan_already_active"
+    assert sorted(refused["details"]["hostnames"]) == ["one.example.com", "two.example.com"]
+
+    # One scan, its two scope rows, its jobs, and its audit row; nothing of the loser.
+    admin_session.expire_all()
+    winner = admin_session.scalar(select(Scan))
+    assert winner is not None
+    assert {row.hostname for row in _scope(admin_session, winner.id)} == {"one.example.com", "two.example.com"}
+    assert admin_session.scalar(select(func.count()).select_from(Scan)) == 1
+    assert admin_session.scalar(select(func.count()).select_from(ScanScope)) == 2
+    assert len(_jobs(admin_session, winner.id)) == 2 * len(SCAN_JOB_GROUPS)
+    assert sorted(admin_session.scalars(select(AuditLog.action).where(AuditLog.resource_type == "scan"))) == [
+        "scan.created"
+    ]

@@ -133,12 +133,14 @@ The migration refuses to run unless the role `cybershield_worker` exists
 `scans.cancel_requested_at`, `scans.heartbeat_at`, `ix_scans_status_heartbeat`,
 `scan_scope.released_at`, the partial unique index, and the
 `stale_scan_candidates(p_stale_after_seconds integer)` function. The worker role
-may read `organizations`, `users`, and `assets`; insert `scan_jobs`,
+may read `organizations` and `assets`; insert `scan_jobs`,
 `asset_components`, `findings`, `finding_events`, `notifications`, and
 `audit_logs`; update `scans`, `scan_jobs`, `findings`, `asset_components`, and
-`scan_scope`. It may not delete a row, insert into `scan_scope` or `scans`, or
-create anything. The downgrade drops the function, the grants, the indexes, and
-the columns, and keeps the role.
+`scan_scope`. It may not read `users`, delete a row, insert into `scan_scope`
+or `scans`, or create anything. A notification is written with the requesting
+user's id and the foreign key is checked by the database, so the worker needs
+no access to `users`, which carries no row-level security. The downgrade drops
+the function, the grants, the indexes, and the columns, and keeps the role.
 
 ## Tests
 
@@ -147,7 +149,7 @@ cd backend
 ./.venv/bin/ruff format --check app tools migrations tests
 ./.venv/bin/ruff check app tools migrations tests
 ./.venv/bin/mypy
-./.venv/bin/pytest -q --cov=app            # 1,415 tests, 97 % coverage
+./.venv/bin/pytest -q --cov=app            # 1,418 tests, 97 % coverage
 ./.venv/bin/alembic check
 ./.venv/bin/pip-audit -r requirements.txt --strict
 ./.venv/bin/pip-audit -r requirements-dev.txt --strict
@@ -155,8 +157,8 @@ cd backend
 
 | File | Tests | What it covers |
 | --- | --- | --- |
-| `tests/scans/test_scan_api.py` | 18 | creation, listing, detail, progress, rate limit, broker outage, concurrent creation |
-| `tests/scans/test_scan_scope.py` | 9 | additional assets, scope release and reuse, the partial unique index |
+| `tests/scans/test_scan_api.py` | 19 | creation, listing, detail, progress, rate limit, broker outage, concurrent creation, overlapping scopes in opposite order |
+| `tests/scans/test_scan_scope.py` | 11 | additional assets, scope release and reuse, the partial unique index, no worker access to `users` |
 | `tests/scans/test_scan_cancel.py` | 10 | queued and running cancellation, idempotency, refusal, audit and notification |
 | `tests/scans/test_scan_permissions.py` | 6 | the role matrix generated from `app.core.permissions` |
 | `tests/scans/test_cross_tenant.py` | 8 | 404/403 equivalence, listing isolation, row-level security, the candidate function |

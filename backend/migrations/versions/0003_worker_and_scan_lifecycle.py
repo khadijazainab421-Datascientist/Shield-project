@@ -20,8 +20,9 @@ Three changes:
 
 The worker role is deliberately small:
 
-* `SELECT` on `organizations`, `users`, `assets`, and `scan_scope` (the approved
-  allow-list, and the requesting user to notify);
+* `SELECT` on `organizations`, `assets`, and `scan_scope` (the approved
+  allow-list, the assets it re-verifies before assessing them, and the
+  organization slug its audit rows carry);
 * `SELECT, INSERT` on `scan_jobs`, `asset_components`, `findings`,
   `finding_events`, `notifications`, and `audit_logs`;
 * `SELECT, UPDATE` on `scans`, and `UPDATE` on `scan_jobs`, `findings`,
@@ -31,8 +32,13 @@ It may never `DELETE` or `TRUNCATE` anything; it may never touch `sessions`,
 `organization_members`, `email_tokens`, `asset_verifications`, `reports`, or
 `retention_policy`; it may only append to `finding_events` and `audit_logs`; and
 it may never `INSERT` into `scan_scope`, so the approved scope can only be
-written by the API. Row-level security still applies to every table it can
-reach, so the worker sees one organization per transaction, exactly like the API.
+written by the API. It may never read `users` either: no worker statement reads
+a user row. A notification is written with the requesting user's id and the
+foreign key is checked by the database, so the worker needs no access to email
+addresses, password hashes, or any other login datum — and `users` carries no
+row-level security, so a grant there would reach every organization. Row-level
+security still applies to every table it can reach, so the worker sees one
+organization per transaction, exactly like the API.
 
 The role is a cluster-level object created by `app.cli db bootstrap`; this
 migration grants privileges and refuses to run when it is missing.
@@ -56,8 +62,9 @@ depends_on: str | Sequence[str] | None = None
 
 WORKER_ROLE = "cybershield_worker"
 
-# Tables the worker may only read.
-WORKER_READ_ONLY = ("organizations", "users", "assets")
+# Tables the worker may only read. `users` is deliberately absent: the worker
+# writes a notification by user id and never reads a user row.
+WORKER_READ_ONLY = ("organizations", "assets")
 # Tables the worker may read and append to.
 WORKER_APPEND_ONLY = ("scan_jobs", "asset_components", "findings", "finding_events", "notifications", "audit_logs")
 # Tables the worker may read and update (it never inserts a scan row).
