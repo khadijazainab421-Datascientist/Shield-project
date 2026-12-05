@@ -31,6 +31,8 @@ from app.modules.assets.router import router as assets_router
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
 from app.modules.organizations.router import router as organizations_router
+from app.modules.scans.router import asset_scans_router
+from app.modules.scans.router import router as scans_router
 
 logger = get_logger("app.main")
 
@@ -146,6 +148,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(auth_router)
     application.include_router(organizations_router)
     application.include_router(assets_router)
+    application.include_router(scans_router)
+    application.include_router(asset_scans_router)
     return application
 
 

@@ -8,9 +8,10 @@ Two modes:
 * **Local** — `tools/dev_services.py` starts pgserver's PostgreSQL and the
   `redis-server` binary bundled with redislite in a temporary directory.
 
-In both modes the three database roles are created, the schema is migrated to
-head, and the application settings are exported to the environment so that
-`get_settings()` returns the test configuration.
+In both modes the four database roles are created (the application, the
+assessment worker, the purge identity, and the retention identity), the schema
+is migrated to head, and the application settings are exported to the
+environment so that `get_settings()` returns the test configuration.
 
 Nothing in this module is imported by the application.
 """
@@ -35,7 +36,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from sqlalchemy import create_engine, text  # noqa: E402
 
-from app.core.constants import APP_ROLE, RETENTION_ROLE  # noqa: E402
+from app.core.constants import APP_ROLE, RETENTION_ROLE, WORKER_ROLE  # noqa: E402
 from tools.dev_services import (  # noqa: E402
     role_url,
     start_postgres,
@@ -59,9 +60,11 @@ class Services:
     admin_url: str
     database_url: str
     retention_url: str
+    worker_url: str
     redis_url: str
     app_password: str
     retention_password: str
+    worker_password: str
     state_dir: Path
     outbox_dir: Path
     reports_dir: Path
@@ -106,15 +109,23 @@ def start() -> Services:
 
     app_password = secrets.token_urlsafe(24)
     retention_password = secrets.token_urlsafe(24)
-    bootstrap_roles(admin_url, app_password=app_password, retention_password=retention_password)
+    worker_password = secrets.token_urlsafe(24)
+    bootstrap_roles(
+        admin_url,
+        app_password=app_password,
+        retention_password=retention_password,
+        worker_password=worker_password,
+    )
 
     services = Services(
         admin_url=admin_url,
         database_url=role_url(admin_url, APP_ROLE, app_password),
         retention_url=role_url(admin_url, RETENTION_ROLE, retention_password),
+        worker_url=role_url(admin_url, WORKER_ROLE, worker_password),
         redis_url=redis_url,
         app_password=app_password,
         retention_password=retention_password,
+        worker_password=worker_password,
         state_dir=state_dir,
         outbox_dir=outbox_dir,
         reports_dir=reports_dir,
@@ -132,6 +143,7 @@ def export_settings(services: Services) -> None:
     from app.core.config import get_settings
     from app.core.rate_limit import reset_rate_limiter
     from app.db.session import reset_engine
+    from app.worker.db import reset_worker_engine
 
     os.environ.update(
         {
@@ -140,8 +152,10 @@ def export_settings(services: Services) -> None:
             "DATABASE_URL": services.database_url,
             "MIGRATION_DATABASE_URL": services.admin_url,
             "RETENTION_DATABASE_URL": services.retention_url,
+            "WORKER_DATABASE_URL": services.worker_url,
             "DB_APP_PASSWORD": services.app_password,
             "DB_RETENTION_PASSWORD": services.retention_password,
+            "DB_WORKER_PASSWORD": services.worker_password,
             "REDIS_URL": services.redis_url,
             "RATE_LIMIT_BACKEND": "redis",
             "COOKIE_SECURE": "false",
@@ -163,6 +177,7 @@ def export_settings(services: Services) -> None:
     )
     get_settings.cache_clear()
     reset_engine()
+    reset_worker_engine()
     reset_rate_limiter()
 
 
@@ -182,8 +197,10 @@ def stop(services: Services) -> None:
     from app.core.config import get_settings
     from app.core.rate_limit import reset_rate_limiter
     from app.db.session import reset_engine
+    from app.worker.db import reset_worker_engine
 
     reset_engine()
+    reset_worker_engine()
     reset_rate_limiter()
     get_settings.cache_clear()
     if services.redis_process is not None:

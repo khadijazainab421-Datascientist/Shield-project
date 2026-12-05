@@ -933,11 +933,11 @@ def test_only_a_verified_asset_that_is_not_deleted_is_scannable(
     assert _asset(admin_session, asset["id"]).is_scannable is False
 
 
-def test_no_route_starts_an_assessment(api: TestClient) -> None:
-    """Assessments arrive with the scan work package; this package exposes no way to start one."""
+def test_no_asset_route_starts_an_assessment(api: TestClient) -> None:
+    """Only the scans API starts an assessment (WP5-B); no asset route does."""
     sign_in(api, organization_name="Analytical Engines")
     asset = create_asset(api)
-    for path in ("/api/v1/scans", f"{ASSETS_URL}/{asset['id']}/scans", f"{ASSETS_URL}/{asset['id']}/assess"):
+    for path in (f"{ASSETS_URL}/{asset['id']}/scans", f"{ASSETS_URL}/{asset['id']}/assess"):
         response = api.post(path, json={"asset_id": asset["id"]}, headers=csrf(api))
         assert response.status_code in (404, 405), (path, response.status_code)
 

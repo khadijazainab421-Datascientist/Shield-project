@@ -25,7 +25,7 @@ from app.modules.audit.service import record
 from app.modules.auth.models import User, UserSession
 from app.modules.auth.service import PrincipalLike, RequestContext, utcnow
 from app.modules.organizations.models import Organization, OrganizationMember
-from app.modules.scans.models import Scan
+from app.modules.scans.models import Scan, ScanScope
 
 # Assessments that have not finished when the owner requests deletion.
 ACTIVE_SCAN_STATUSES = ("queued", "running")
@@ -115,7 +115,16 @@ def request_deletion(
         session.execute(
             update(Scan)
             .where(Scan.organization_id == organization.id, Scan.status.in_(ACTIVE_SCAN_STATUSES))
-            .values(status="cancelled", finished_at=now)
+            .values(status="cancelled", finished_at=now, cancel_requested_at=now)
+        )
+    )
+    # A cancelled scan no longer holds its hostnames (WP5-B). Nothing is left
+    # for the worker to store, and a running worker sees that the scan is over.
+    rowcount(
+        session.execute(
+            update(ScanScope)
+            .where(ScanScope.organization_id == organization.id, ScanScope.released_at.is_(None))
+            .values(released_at=now)
         )
     )
     organization.deletion_requested_at = now

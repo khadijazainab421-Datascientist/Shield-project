@@ -25,6 +25,7 @@ from app.modules.findings.models import Finding
 from app.modules.organizations.models import Organization, OrganizationMember
 from app.modules.scans.models import Scan, ScanScope
 from tests.support.factories import (
+    add_scope,
     create_asset,
     create_finding,
     create_membership,
@@ -167,22 +168,11 @@ def test_scan_scope_composite_keys(admin_engine: Engine, admin_session: Session)
     asset_a = create_asset(admin_session, org_a, hostname="example.com")
     asset_a2 = create_asset(admin_session, org_a, hostname="www.example.com")
     asset_b = create_asset(admin_session, org_b, hostname="example.com")
-    scan_a = create_scan(admin_session, org_a, asset_a)
-    scan_b = create_scan(admin_session, org_b, asset_b)
-    admin_session.add(
-        ScanScope(
-            scan_id=scan_a.id, asset_id=asset_a.id, organization_id=org_a.id, role="primary", hostname="example.com"
-        )
-    )
-    admin_session.add(
-        ScanScope(
-            scan_id=scan_a.id,
-            asset_id=asset_a2.id,
-            organization_id=org_a.id,
-            role="additional",
-            hostname="www.example.com",
-        )
-    )
+    # Active scans, because an active scan holds its hostnames (WP5-B).
+    scan_a = create_scan(admin_session, org_a, asset_a, status="queued")
+    scan_b = create_scan(admin_session, org_b, asset_b, status="queued")
+    add_scope(admin_session, scan_a, asset_a)
+    add_scope(admin_session, scan_a, asset_a2, role="additional")
     admin_session.commit()
 
     def scope(scan: Scan, org: Organization, asset: Asset, role: str, hostname: str) -> Callable[[Session], None]:
@@ -204,6 +194,13 @@ def test_scan_scope_composite_keys(admin_engine: Engine, admin_session: Session)
         == "ForeignKeyViolation"
     )
     assert attempt(admin_engine, scope(scan_a, org_a, asset_a, "additional", "example.com")) == "UniqueViolation"
+
+    # Once the first scan finishes, it releases the hostnames and another scan may take them.
+    admin_session.execute(update(Scan).where(Scan.id == scan_a.id).values(status="cancelled", finished_at=now()))
+    admin_session.execute(update(ScanScope).where(ScanScope.scan_id == scan_a.id).values(released_at=now()))
+    admin_session.commit()
+    scan_c = create_scan(admin_session, org_a, asset_a, status="queued")
+    add_scope(admin_session, scan_c, asset_a)
 
     in_scope = admin_session.execute(
         select(ScanScope.asset_id, ScanScope.organization_id).where(ScanScope.scan_id == scan_a.id)

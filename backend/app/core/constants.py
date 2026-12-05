@@ -34,6 +34,11 @@ VERIFICATION_USER_AGENT = "CyberShield-Verification/1.0"
 APP_ROLE = "cybershield_app"
 PURGER_ROLE = "audit_purger"
 RETENTION_ROLE = "audit_retention"
+# The assessment worker connects as this role and no other. It may read and
+# write only the assessment tables (never users, sessions, memberships,
+# challenges, reports, or the retention policy), may never delete a row, and
+# may not add a hostname to an approved scope.
+WORKER_ROLE = "cybershield_worker"
 
 # --- Tenant context -------------------------------------------------------------
 # Both settings are transaction-local (set with `set_config(..., true)`), so a
@@ -87,3 +92,28 @@ SCAN_JOB_GROUPS = ("https", "tls", "headers", "cookies", "content", "metadata", 
 SCAN_JOB_STATUSES = ("queued", "running", "completed", "failed", "skipped", "not_assessed")
 REPORT_STATUSES = ("queued", "generating", "ready", "failed", "missing")
 MEMBER_ROLES = ("owner", "admin", "analyst", "viewer")
+
+# --- Assessment worker (plan Section 5.3, "Worker behavior") ------------------------
+# Celery queues. `scans` carries the assessments; `maintenance` carries the
+# periodic stale-scan reconciliation, so that the sweep can run on a worker
+# process of its own and is never queued behind assessments. With a single
+# worker at concurrency 1 the sweep runs between two assessments.
+SCAN_QUEUE = "scans"
+MAINTENANCE_QUEUE = "maintenance"
+RUN_SCAN_TASK = "scans.run_scan"
+RECONCILE_SCANS_TASK = "scans.reconcile_stale"
+# A scan that is queued or running occupies its hostnames in the approved
+# scope; the partial unique index on `scan_scope` uses the same two statuses.
+ACTIVE_SCAN_STATUSES = ("queued", "running")
+# A job in one of these states will not change again.
+TERMINAL_JOB_STATUSES = ("completed", "failed", "skipped", "not_assessed")
+# Machine-readable scan failure reasons stored in `scans.error`.
+SCAN_ERROR_WORKER_LOST = "worker_lost"
+SCAN_ERROR_WORKER_UNAVAILABLE = "worker_unavailable"
+SCAN_ERROR_TIME_LIMIT = "time_limit_exceeded"
+SCAN_ERROR_ASSET_NOT_SCANNABLE = "asset_not_scannable"
+SCAN_ERROR_ENQUEUE_FAILED = "enqueue_failed"
+SCAN_ERROR_INTERNAL = "internal_error"
+# The observations list of a scan is bounded before it is stored.
+MAX_SCAN_OBSERVATIONS = 500
+MAX_SCAN_OBSERVATIONS_BYTES = 256 * 1024

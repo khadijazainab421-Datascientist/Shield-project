@@ -31,6 +31,23 @@ def test_a_valid_production_configuration_is_accepted() -> None:
         ({"REDIS_URL": "", "CELERY_BROKER_URL": ""}, "REDIS_URL or CELERY_BROKER_URL"),
         ({"API_DOCS_ENABLED": True}, "API_DOCS_ENABLED"),
         ({"SMTP_HOST": ""}, "SMTP_HOST"),
+        ({"WORKER_DATABASE_URL": ""}, "WORKER_DATABASE_URL is required in production"),
+        (
+            {"SCAN_HARD_TIME_LIMIT_SECONDS": 300, "SCAN_SOFT_TIME_LIMIT_SECONDS": 300},
+            "SCAN_HARD_TIME_LIMIT_SECONDS must exceed SCAN_SOFT_TIME_LIMIT_SECONDS",
+        ),
+        (
+            {"SCAN_VISIBILITY_TIMEOUT_SECONDS": 360, "SCAN_HARD_TIME_LIMIT_SECONDS": 360},
+            "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed SCAN_HARD_TIME_LIMIT_SECONDS",
+        ),
+        (
+            {"SCAN_STALE_AFTER_SECONDS": 30, "SCAN_HEARTBEAT_INTERVAL_SECONDS": 10},
+            "SCAN_STALE_AFTER_SECONDS must exceed three heartbeat intervals",
+        ),
+        (
+            {"SCAN_RECONCILE_INTERVAL_SECONDS": 120, "SCAN_STALE_AFTER_SECONDS": 120},
+            "SCAN_RECONCILE_INTERVAL_SECONDS must be shorter than SCAN_STALE_AFTER_SECONDS",
+        ),
     ],
 )
 def test_production_refuses_development_and_test_settings(overrides: dict[str, object], fragment: str) -> None:

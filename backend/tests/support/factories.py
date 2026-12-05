@@ -167,13 +167,23 @@ def create_scan(
     return scan
 
 
-def add_scope(session: Session, scan: Scan, asset: Asset, *, role: str = "primary") -> ScanScope:
+def add_scope(
+    session: Session, scan: Scan, asset: Asset, *, role: str = "primary", released: bool | None = None
+) -> ScanScope:
+    """Add one hostname to a scan's approved scope.
+
+    A scan that has already finished has released its hostnames, so by default
+    the row is created released for a finished scan and held for an active one.
+    """
+    if released is None:
+        released = scan.status not in {"queued", "running"}
     entry = ScanScope(
         scan_id=scan.id,
         asset_id=asset.id,
         organization_id=scan.organization_id,
         role=role,
         hostname=asset.hostname,
+        released_at=now() if released else None,
     )
     session.add(entry)
     session.flush()

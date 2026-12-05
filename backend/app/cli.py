@@ -24,7 +24,7 @@ from app.core.logging import configure_logging
 
 
 def _cmd_db_bootstrap(_: argparse.Namespace) -> int:
-    """Create the three database roles if they are missing (idempotent)."""
+    """Create the application, worker, purger, and retention roles if they are missing (idempotent)."""
     from app.db.bootstrap import bootstrap_roles
 
     settings = get_settings()
@@ -38,14 +38,16 @@ def _cmd_db_bootstrap(_: argparse.Namespace) -> int:
         settings.MIGRATION_DATABASE_URL,
         app_password=settings.DB_APP_PASSWORD,
         retention_password=settings.DB_RETENTION_PASSWORD,
+        worker_password=settings.DB_WORKER_PASSWORD,
     )
     if created:
         print("Created roles: " + ", ".join(created))
     else:
         print("All roles already exist; nothing to create.")
-    if not settings.DB_APP_PASSWORD or not settings.DB_RETENTION_PASSWORD:
+    if not settings.DB_APP_PASSWORD or not settings.DB_RETENTION_PASSWORD or not settings.DB_WORKER_PASSWORD:
         print(
-            "Warning: DB_APP_PASSWORD or DB_RETENTION_PASSWORD is empty, so the role password was not set.",
+            "Warning: DB_APP_PASSWORD, DB_RETENTION_PASSWORD, or DB_WORKER_PASSWORD is empty, "
+            "so the role password was not set.",
             file=sys.stderr,
         )
     return 0
@@ -208,7 +210,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     db_parser = subparsers.add_parser("db", help="Database administration")
     db_subparsers = db_parser.add_subparsers(dest="db_command", required=True)
-    bootstrap = db_subparsers.add_parser("bootstrap", help="Create the application, purger, and retention roles")
+    bootstrap = db_subparsers.add_parser(
+        "bootstrap", help="Create the application, worker, purger, and retention roles"
+    )
     bootstrap.set_defaults(handler=_cmd_db_bootstrap)
 
     outbox_parser = subparsers.add_parser("outbox", help="Development mail outbox")

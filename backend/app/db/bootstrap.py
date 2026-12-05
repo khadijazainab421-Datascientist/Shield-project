@@ -1,5 +1,5 @@
-"""Create the database roles that the application, the purge identity, and the
-retention command connect as (plan Section 5.3).
+"""Create the database roles that the application, the assessment worker, the
+purge identity, and the retention command connect as (plan Section 5.3).
 
 This runs once per database, as a superuser, before the first migration. It is
 idempotent. The roles are cluster-level objects, so they are created here rather
@@ -13,7 +13,7 @@ import re
 
 from sqlalchemy import create_engine, text
 
-from app.core.constants import APP_ROLE, PURGER_ROLE, RETENTION_ROLE
+from app.core.constants import APP_ROLE, PURGER_ROLE, RETENTION_ROLE, WORKER_ROLE
 
 _ROLE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -30,11 +30,19 @@ def _quote_identifier(name: str) -> str:
     return '"' + name + '"'
 
 
-def bootstrap_roles(admin_url: str, *, app_password: str = "", retention_password: str = "") -> list[str]:
-    """Create `cybershield_app`, `audit_purger`, and `audit_retention` if missing.
+def bootstrap_roles(
+    admin_url: str,
+    *,
+    app_password: str = "",
+    retention_password: str = "",
+    worker_password: str = "",
+) -> list[str]:
+    """Create `cybershield_app`, `audit_purger`, `audit_retention`, and `cybershield_worker` if missing.
 
     Returns the names of the roles that were created. None of the roles is a
-    superuser, and none may bypass row-level security.
+    superuser, and none may bypass row-level security. The worker role is the
+    identity the assessment worker connects as; the migration grants it only the
+    assessment tables (WP5-B).
     """
     created: list[str] = []
     engine = create_engine(admin_url, isolation_level="AUTOCOMMIT", pool_pre_ping=True)
@@ -44,6 +52,7 @@ def bootstrap_roles(admin_url: str, *, app_password: str = "", retention_passwor
                 (APP_ROLE, True, app_password),
                 (PURGER_ROLE, False, ""),
                 (RETENTION_ROLE, True, retention_password),
+                (WORKER_ROLE, True, worker_password),
             ):
                 identifier = _quote_identifier(name)
                 exists = conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :name"), {"name": name}).scalar()

@@ -72,7 +72,7 @@ def test_upgrade_check_downgrade_and_upgrade_again(services: Services) -> None:
         assert public_tables(url) == MODEL_TABLES | {"alembic_version"}
 
         current = run_alembic(["current"], url)
-        assert "0002_membership_self_lookup (head)" in current.stdout
+        assert "0003_worker_and_scan_lifecycle (head)" in current.stdout
 
         result = run_alembic(["check"], url)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -125,6 +125,7 @@ def test_downgrade_removes_every_function_trigger_and_policy(services: Services)
             "audit_retention_purge",
             "membership_organization_id",
             "retention_organization_ids",
+            "stale_scan_candidates",
         ]
         assert triggers == ["trg_audit_append_only", "trg_audit_no_truncate"]
         assert len(policies) == 16

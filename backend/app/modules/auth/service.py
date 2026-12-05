@@ -86,6 +86,9 @@ class PrincipalLike(Protocol):
     @property
     def role(self) -> Role: ...
 
+    @property
+    def email_verified(self) -> bool: ...
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
