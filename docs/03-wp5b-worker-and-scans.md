@@ -196,6 +196,49 @@ stored instead of leaving it `running`, and two tests start a fresh interpreter
 that imports only the worker, or only the API, and prove that every foreign key
 resolves and that a scan row can be flushed.
 
+## Isolated end-to-end test (closed)
+
+**Status: complete (2026-12-08).** The lifecycle was tested end to end once
+more, in a separate isolated environment that shares nothing with the preview
+deployment: a private user, network, and mount namespace with loopback only, a
+local DNS server for the zone `wp5b-e2e.test`, an HTTP and HTTPS fixture on
+ports 80 and 443 with a certificate from a throwaway authority that is trusted
+only inside the namespace, a separate Redis, a separate PostgreSQL cluster with
+its own roles, and separate API, worker, and beat processes. The preview
+services, their database, their Redis, and their configuration were not
+changed, and no public name was resolved or contacted. The development
+environment file was masked inside the namespace, so every setting came from
+the isolated environment file.
+
+| Area | Result |
+| --- | --- |
+| Account: register, verify through the outbox, sign in | passed |
+| Scan of an unverified asset | `409 asset_not_verified` |
+| Ownership by DNS TXT | verified; a missing record is refused with `record_not_found` |
+| Ownership by HTTP file | refused with `destination_denied` (known limit below) |
+| Queued scan to completion | 7 groups, 17 findings, 4 components, posture score 70, `scan.created` then `scan.completed`, one `scan_completed` notification, scope released |
+| Scan history, scan detail, asset scans | passed |
+| Heartbeat of a running scan; second scan of the same hostname | heartbeat written; `409 scan_already_active` |
+| Cancel a running scan; cancel a queued scan | passed; no findings stored; scope released |
+| Unauthenticated request; request without the CSRF token | `401 unauthenticated`; `403 csrf_failed` |
+| Viewer role | may list scans; `403` for create and cancel |
+| Another organization | `404` for the scan, the asset's scans, and scan creation; empty history |
+| SIGKILL to the worker child during a scan | failed as `worker_lost` 36.3 s later; no findings |
+| Message of a finished scan published again | no row changed |
+| Broker stopped, then a scan created | `503 service_unavailable`; the scan is `failed` with `enqueue_failed` |
+| Broker restarted, the same target assessed again | completed; 17 findings updated, 0 new |
+
+The first run reported three failed expectations. One was the test's own
+mistake: the audit trail of a verified asset is `asset.created` followed by
+`asset.verified`. The expectation was corrected, and that test alone was rerun
+and passed. The other two are the HTTP file method, which is the known limit
+below. The full suite was not rerun after the correction.
+
+The evidence (driver, worker, API, DNS, fixture, and database logs, the
+database dump, the scan identifiers, and the before-and-after snapshots of the
+preview) was kept outside the repository in `/tmp/wp5b-e2e/` and is not
+committed.
+
 ## Decisions and known limits
 
 - **The sweep runs between assessments on a single worker.** With
@@ -211,3 +254,12 @@ resolves and that a scan row can be flushed.
   HTTPS or DNS, so the demonstration used a local target and a local resolver.
 - **A scan that cannot be queued because the broker is down** is failed and
   reported with 503; nothing is retried in the background.
+- **Ownership verification by HTTP file cannot be exercised against a loopback
+  fixture. This is an open task.** `HttpsFileFetcher` builds its guarded client
+  with `EgressPolicy(allowed_ports=frozenset({443}))`; that policy's address
+  check denies loopback and has no test switch, and
+  `EGRESS_ALLOW_LOOPBACK_FOR_TESTS` applies only to the assessment worker's
+  client. In an isolated environment whose only address is loopback the method
+  therefore always answers `destination_denied`. The probe was left unchanged,
+  and the isolated test used the DNS TXT method. A separate future task is
+  required to decide how the HTTP file method is to be exercised.

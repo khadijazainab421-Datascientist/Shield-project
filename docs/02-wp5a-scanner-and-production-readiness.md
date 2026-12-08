@@ -3,7 +3,8 @@
 WP5-A delivered the pure scanner package (`backend/app/scanner/`) and the WP4
 verification-probe fix. It added no database tables, no worker, and no scan
 endpoints. WP5-B (the Celery worker, the scans module, the `scan.*` audit
-events, and the endpoints) is not started.
+events, and the endpoints) is complete; it is documented in
+`03-wp5b-worker-and-scans.md`.
 
 ## What is in WP5-A
 
@@ -27,7 +28,7 @@ cd backend
 ./.venv/bin/ruff format --check app tests tools migrations
 ./.venv/bin/ruff check app tests tools migrations
 ./.venv/bin/mypy
-./.venv/bin/pytest -q                      # 1,275 tests
+./.venv/bin/pytest -q                      # 1,275 at WP5-A, 1,418 after WP5-B
 ./.venv/bin/alembic check
 ./.venv/bin/pip-audit -r requirements.txt --strict
 ./.venv/bin/pip-audit -r requirements-dev.txt --strict
@@ -97,9 +98,11 @@ a redirect outside the approved scope.
    in the audit log. Delete the asset and confirm that it can no longer be
    scanned. Remove the test hostname's DNS records and the verification token.
 
-Until WP5-B exists, steps 3 to 7 are run through the scanner package from a
+WP5-B is complete, so steps 3 to 7 can be run through the scans API and the
+assessment worker as well: create the asset, verify ownership, start a scan,
+and read its findings. The scanner package can still be run directly from a
 script on the staging host (for example `run_assessment([Target("your.host")],
-scope=Scope(("your.host",)), resolver=DnsResolver())`), not through an API.
+scope=Scope(("your.host",)), resolver=DnsResolver())`).
 
 ## WP5-A decisions and known limits
 
@@ -124,6 +127,7 @@ scope=Scope(("your.host",)), resolver=DnsResolver())`), not through an API.
   environment's own `pip` and `setuptools`. They are not project dependencies:
   `pip-audit -r requirements.txt --strict` and
   `pip-audit -r requirements-dev.txt --strict` are clean.
-- **The scanner is not reachable from the API.** No endpoint, worker, or
-  database table exposes it. Exposing it is WP5-B, after authorization and
-  scope enforcement are reviewed on the deployment.
+- **The scanner is reachable through the WP5-B worker and the scans API.**
+  WP5-A delivered the package with no endpoint, worker, or database table.
+  WP5-B added the worker and the endpoints that run it. See
+  `03-wp5b-worker-and-scans.md`.
