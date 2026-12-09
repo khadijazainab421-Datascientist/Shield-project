@@ -149,6 +149,149 @@ export interface MessageOut {
   message: string;
 }
 
+/* Dashboard (WP8) and the findings list it shows. */
+
+export type DashboardRange = "7d" | "30d" | "90d" | "all";
+export type ScanStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+export type EvidenceStatus = "evidence_confirmed" | "version_indicator" | "informational";
+export type TriageStatus = "open" | "in_progress" | "accepted" | "false_positive" | "resolved";
+export type ActivityKind =
+  | "assessment_requested"
+  | "assessment_started"
+  | "assessment_completed"
+  | "assessment_failed"
+  | "assessment_cancelled"
+  | "finding_triaged"
+  | "finding_evidence_changed";
+
+export interface AssetCounts {
+  total: number;
+  verified: number;
+  pending_verification: number;
+  revoked: number;
+}
+
+export interface AssessmentCounts {
+  total: number;
+  in_range: number;
+  by_status: Record<ScanStatus, number>;
+}
+
+export interface FindingOverview {
+  confirmed: number;
+  critical_risks: number;
+  open_risk_total: number;
+  posture_score: number;
+  provisional: boolean;
+  formula: string;
+}
+
+/** One assessment or one finding event. There is no note and no actor. */
+export interface ActivityItem {
+  kind: ActivityKind;
+  at: string;
+  scan_id: string | null;
+  asset_id: string;
+  asset_hostname: string;
+  asset_deleted: boolean;
+  finding_id: string | null;
+  finding_title: string | null;
+  severity: Severity | null;
+  previous_status: TriageStatus | null;
+  new_status: TriageStatus | null;
+}
+
+export interface DashboardSummaryOut {
+  range: DashboardRange;
+  from: string;
+  to: string;
+  generated_at: string;
+  has_assessments: boolean;
+  assets: AssetCounts;
+  assessments: AssessmentCounts;
+  findings: FindingOverview;
+  recent_activity: ActivityItem[];
+}
+
+export interface CurrentPosture {
+  score: number;
+  provisional: boolean;
+  formula: string;
+}
+
+/** The score stored with one completed assessment; it is never recalculated. */
+export interface PosturePoint {
+  scan_id: string;
+  finished_at: string;
+  asset_id: string;
+  asset_hostname: string;
+  asset_deleted: boolean;
+  score: number;
+}
+
+export interface PostureTrend {
+  current: CurrentPosture;
+  points: PosturePoint[];
+  truncated: boolean;
+}
+
+/** One day or one Monday-to-Sunday week (UTC) of assessments, by current status. */
+export interface AssessmentBucket {
+  start: string;
+  end: string;
+  queued: number;
+  running: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
+}
+
+export interface AssessmentHistory {
+  bucket: "day" | "week";
+  buckets: AssessmentBucket[];
+  truncated: boolean;
+}
+
+export interface DashboardTrendsOut {
+  range: DashboardRange;
+  from: string;
+  to: string;
+  posture: PostureTrend;
+  assessments: AssessmentHistory;
+}
+
+export interface SeverityRow {
+  severity: Severity;
+  count: number;
+  /** A percentage of the total, rounded to one decimal by the API. */
+  share: number;
+}
+
+export interface SeverityDistributionOut {
+  total: number;
+  rows: SeverityRow[];
+  provisional: boolean;
+}
+
+/** A row of `GET /findings`: no evidence and no triage note. */
+export interface FindingSummaryOut {
+  id: string;
+  asset_id: string;
+  asset_hostname: string;
+  asset_deleted: boolean;
+  rule_id: string;
+  rule_version: string;
+  severity: Severity;
+  evidence_status: EvidenceStatus;
+  triage_status: TriageStatus;
+  title: string;
+  detected_in_latest: boolean;
+  first_seen_at: string;
+  last_seen_at: string;
+  triaged_at: string | null;
+}
+
 export interface ApiErrorEnvelope {
   error: {
     code: string;
