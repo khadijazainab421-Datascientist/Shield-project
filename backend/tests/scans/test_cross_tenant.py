@@ -198,6 +198,7 @@ def test_no_scan_route_takes_an_organization_id(settings: Settings) -> None:
         "/api/v1/scans",
         "/api/v1/scans/{scan_id}",
         "/api/v1/scans/{scan_id}/cancel",
+        "/api/v1/scans/{scan_id}/findings",  # WP6
     ]
     for path, operations in document["paths"].items():
         if not path.startswith("/api/v1/scans"):

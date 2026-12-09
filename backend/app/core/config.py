@@ -143,6 +143,14 @@ class Settings(BaseSettings):
     VERIFICATION_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=1000)
     SCAN_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
     REPORT_RATE_LIMIT_PER_HOUR: int = Field(default=20, ge=1, le=1000)
+    # The findings API (WP6). Every read route of the package shares one
+    # allowance and triage updates have their own. Each member has an
+    # allowance of their own, so one member can never lock the others out; the
+    # organization limit is the ceiling for all members together.
+    FINDINGS_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR: int = Field(default=600, ge=1, le=100_000)
+    FINDINGS_READ_RATE_LIMIT_PER_HOUR: int = Field(default=6000, ge=1, le=100_000)
+    FINDINGS_TRIAGE_RATE_LIMIT_PER_MEMBER_PER_HOUR: int = Field(default=120, ge=1, le=100_000)
+    FINDINGS_TRIAGE_RATE_LIMIT_PER_HOUR: int = Field(default=1200, ge=1, le=100_000)
     # Failed deletion confirmations are the only way to guess an owner's
     # password with a stolen session, so they are limited per user.
     ORGANIZATION_DELETE_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
@@ -254,6 +262,19 @@ class Settings(BaseSettings):
                 raise ValueError("invalid production configuration: " + "; ".join(problems))
         if self.APP_ENV != "production" and self.MAIL_TRANSPORT == "smtp" and not self.SMTP_HOST:
             raise ValueError("SMTP_HOST is required when MAIL_TRANSPORT=smtp")
+        return self
+
+    @model_validator(mode="after")
+    def _member_limits_fit_the_organization_limits(self) -> Settings:
+        """A member limit above the organization limit would let one member use the whole allowance."""
+        if self.FINDINGS_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR > self.FINDINGS_READ_RATE_LIMIT_PER_HOUR:
+            raise ValueError(
+                "FINDINGS_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR must not exceed FINDINGS_READ_RATE_LIMIT_PER_HOUR"
+            )
+        if self.FINDINGS_TRIAGE_RATE_LIMIT_PER_MEMBER_PER_HOUR > self.FINDINGS_TRIAGE_RATE_LIMIT_PER_HOUR:
+            raise ValueError(
+                "FINDINGS_TRIAGE_RATE_LIMIT_PER_MEMBER_PER_HOUR must not exceed FINDINGS_TRIAGE_RATE_LIMIT_PER_HOUR"
+            )
         return self
 
     # --- Derived values ---------------------------------------------------------------------------------

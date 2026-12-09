@@ -29,6 +29,8 @@ from app.core.logging import configure_logging, get_logger
 from app.core.middleware import INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE, SecurityMiddleware
 from app.modules.assets.router import router as assets_router
 from app.modules.auth.router import router as auth_router
+from app.modules.findings.router import asset_components_router, scan_findings_router
+from app.modules.findings.router import router as findings_router
 from app.modules.health.router import router as health_router
 from app.modules.organizations.router import router as organizations_router
 from app.modules.scans.router import asset_scans_router
@@ -150,6 +152,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(assets_router)
     application.include_router(scans_router)
     application.include_router(asset_scans_router)
+    application.include_router(findings_router)
+    application.include_router(scan_findings_router)
+    application.include_router(asset_components_router)
     return application
 
 
