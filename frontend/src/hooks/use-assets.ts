@@ -28,33 +28,7 @@ export function useAssets(filters: AssetFilters, enabled: boolean) {
   );
 }
 
-export interface AssetSummary {
-  total: number;
-  verified: number;
-  pending: number;
-  revoked: number;
-  recent: AssetOut[];
-}
-
-/** Counts by verification status, taken from the API's own totals. */
-export function useAssetSummary(enabled: boolean) {
-  return useAsync<AssetSummary>(
-    async (signal) => {
-      const [all, verified, pending, revoked] = await Promise.all([
-        assetsApi.list({ limit: 5, offset: 0, signal }),
-        assetsApi.list({ limit: 1, status: "verified", signal }),
-        assetsApi.list({ limit: 1, status: "pending_verification", signal }),
-        assetsApi.list({ limit: 1, status: "revoked", signal }),
-      ]);
-      return {
-        total: all.total,
-        verified: verified.total,
-        pending: pending.total,
-        revoked: revoked.total,
-        recent: all.items,
-      };
-    },
-    [],
-    enabled,
-  );
+/** The latest additions to the asset register, in one request. */
+export function useRecentAssets(enabled: boolean, limit = 5) {
+  return useAsync<Page<AssetOut>>((signal) => assetsApi.list({ limit, offset: 0, signal }), [limit], enabled);
 }
