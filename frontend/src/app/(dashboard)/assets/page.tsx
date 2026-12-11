@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { AssetTable } from "@/components/assets/asset-table";
 import { CreateAssetDialog } from "@/components/assets/create-asset-dialog";
@@ -155,14 +156,19 @@ export default function AssetsPage() {
                       Clear filters
                     </Button>
                   ) : (
-                    <Button
-                      size="sm"
-                      icon={<Plus className="h-4 w-4" />}
-                      onClick={() => setCreateOpen(true)}
-                      disabled={!canCreate}
-                    >
-                      Add asset
-                    </Button>
+                    <div className="flex flex-col items-center gap-2">
+                      <Button
+                        size="sm"
+                        icon={<Plus className="h-4 w-4" />}
+                        onClick={() => setCreateOpen(true)}
+                        disabled={!canCreate}
+                      >
+                        Add asset
+                      </Button>
+                      <Link href="/assets/new" className="text-xs text-ink-faint transition-colors hover:text-ink">
+                        or open the form on its own page
+                      </Link>
+                    </div>
                   )
                 }
               />

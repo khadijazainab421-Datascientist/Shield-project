@@ -1,8 +1,9 @@
+import Link from "next/link";
+import { SeverityBadge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { ActivityItem, ActivityKind } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
-import { activityKindLabels, triageLabels } from "./labels";
-import { SeverityBadge } from "./severity-badge";
+import { activityKindLabels, triageLabels } from "@/lib/labels";
 
 const kindDots: Record<ActivityKind, string> = {
   assessment_requested: "bg-ink-faint",
@@ -27,24 +28,49 @@ function statusChange(item: ActivityItem): string | null {
 
 /**
  * The ten most recent assessments and finding events, newest first. An item
- * has no note and no actor, so neither is shown.
+ * has no note and no actor, so neither is shown. Each item links to the
+ * assessment or the finding it names (WP8 decision D13, completed in WP10).
  */
+function itemHref(item: ActivityItem): string | null {
+  if (item.finding_id) return `/vulnerabilities/${item.finding_id}`;
+  if (item.scan_id) return `/website-scans/${item.scan_id}`;
+  return null;
+}
+
+const linkClass = "transition-colors hover:text-accent-400";
 export function RecentActivity({ items }: { items: ActivityItem[] }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((item, index) => {
         const change = statusChange(item);
+        const href = itemHref(item);
         return (
           <li key={`${item.kind}-${item.scan_id ?? item.finding_id}-${item.at}-${index}`} className="flex gap-3 px-5 py-3.5">
             <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", kindDots[item.kind])} aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-ink">{activityKindLabels[item.kind]}</p>
+              <p className="text-sm text-ink">
+                {href ? (
+                  <Link href={href} className={linkClass}>
+                    {activityKindLabels[item.kind]}
+                  </Link>
+                ) : (
+                  activityKindLabels[item.kind]
+                )}
+              </p>
               <p className="truncate font-mono text-xs text-ink-muted">
                 {item.asset_hostname}
                 {item.asset_deleted ? " (deleted)" : ""}
               </p>
               {item.finding_title ? (
-                <p className="mt-1 truncate text-xs text-ink-muted">{item.finding_title}</p>
+                <p className="mt-1 truncate text-xs text-ink-muted">
+                  {item.finding_id ? (
+                    <Link href={`/vulnerabilities/${item.finding_id}`} className={linkClass}>
+                      {item.finding_title}
+                    </Link>
+                  ) : (
+                    item.finding_title
+                  )}
+                </p>
               ) : null}
               {change ? <p className="mt-1 text-xs text-ink-faint">{change}</p> : null}
             </div>

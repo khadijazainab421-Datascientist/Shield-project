@@ -292,6 +292,74 @@ export interface FindingSummaryOut {
   triaged_at: string | null;
 }
 
+/** The detail of one finding: the summary, the rule texts, and the evidence. */
+export interface FindingOut extends FindingSummaryOut {
+  description: string;
+  /** The evidence exactly as the scanner stored it; rendered as text only. */
+  evidence: Record<string, unknown>;
+  remediation: string;
+  verification_steps: string;
+  references: unknown[];
+  triage_note: string | null;
+  triaged_by_user_id: string | null;
+  first_scan_id: string;
+  last_scan_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TriageFindingRequest {
+  triage_status: TriageStatus;
+  /** Always sent; `null` clears the note. */
+  triage_note: string | null;
+}
+
+/** One row of `GET /findings/{id}/events`. */
+export interface FindingEventOut {
+  id: string;
+  finding_id: string;
+  event_type: string;
+  previous_status: TriageStatus | null;
+  new_status: TriageStatus | null;
+  note: string | null;
+  actor_user_id: string | null;
+  created_at: string;
+}
+
+/** One technology detected on an asset; informational, never a finding. */
+export interface AssetComponentOut {
+  id: string;
+  asset_id: string;
+  scan_id: string;
+  category: string;
+  name: string;
+  version: string | null;
+  detection_source: string;
+  evidence: Record<string, unknown>;
+  first_seen_at: string;
+  last_seen_at: string;
+  current: boolean;
+}
+
+export interface SeverityCounts {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  info: number;
+}
+
+/** `GET /findings/summary`: the organization's current counts and score. */
+export interface FindingCountsOut {
+  by_triage_status: Record<TriageStatus, SeverityCounts>;
+  open_risk: SeverityCounts;
+  not_detected_in_latest: SeverityCounts;
+  from_deleted_assets: number;
+  posture_score: number;
+  provisional: boolean;
+  formula: string;
+}
+
 /* Reports (WP9). */
 
 export type ReportStatus = "queued" | "generating" | "ready" | "failed" | "missing";
@@ -344,4 +412,51 @@ export interface ApiErrorEnvelope {
     details?: Record<string, unknown>;
     request_id?: string;
   };
+}
+
+/* The detail of an assessment (WP5-B). */
+
+export type ScanJobStatus = "queued" | "running" | "completed" | "failed" | "skipped" | "not_assessed";
+export type CheckGroup = "https" | "tls" | "headers" | "cookies" | "content" | "metadata" | "dns";
+export type ScopeRole = "primary" | "additional";
+
+export interface CreateScanRequest {
+  asset_id: string;
+  additional_asset_ids: string[];
+}
+
+export interface ScanScopeOut {
+  asset_id: string;
+  hostname: string;
+  role: ScopeRole;
+}
+
+export interface ScanJobOut {
+  id: string;
+  hostname: string;
+  check_group: CheckGroup;
+  status: ScanJobStatus;
+  attempt: number;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  error: string | null;
+}
+
+/** How many check groups are in each state. */
+export interface ScanProgress {
+  total: number;
+  queued: number;
+  running: number;
+  completed: number;
+  failed: number;
+  skipped: number;
+  not_assessed: number;
+}
+
+/** `GET /scans/{id}`: the scan, its approved scope, and its check groups. */
+export interface ScanDetailOut extends ScanOut {
+  scope: ScanScopeOut[];
+  jobs: ScanJobOut[];
+  progress: ScanProgress;
 }

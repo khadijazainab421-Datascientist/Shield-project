@@ -1,6 +1,23 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import type { Role, VerificationStatus } from "@/lib/api/types";
+import type {
+  EvidenceStatus,
+  Role,
+  ScanJobStatus,
+  ScanStatus,
+  Severity,
+  TriageStatus,
+  VerificationState,
+  VerificationStatus,
+} from "@/lib/api/types";
+import {
+  evidenceLabels,
+  scanJobStatusLabels,
+  scanStatusLabels,
+  severityLabels,
+  triageLabels,
+  verificationStateLabels,
+} from "@/lib/labels";
 import { titleCase } from "@/lib/format";
 
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
@@ -47,10 +64,85 @@ export function VerificationBadge({ status }: { status: VerificationStatus }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
+// A severity badge is never a solid fill, so a "high" badge cannot be
+// mistaken for an action.
+const verificationStateTones: Record<VerificationState, BadgeTone> = {
+  pending: "warning",
+  verified: "success",
+  failed: "danger",
+  expired: "neutral",
+  superseded: "neutral",
+  cancelled: "neutral",
+};
+
+/** The state of one ownership challenge. */
+export function VerificationStateBadge({ status }: { status: VerificationState }) {
+  return <Badge tone={verificationStateTones[status]}>{verificationStateLabels[status]}</Badge>;
+}
+
+const severityTones: Record<Severity, BadgeTone> = {
+  critical: "danger",
+  high: "accent",
+  medium: "warning",
+  low: "info",
+  info: "neutral",
+};
+
+export function SeverityBadge({ severity }: { severity: Severity }) {
+  return <Badge tone={severityTones[severity]}>{severityLabels[severity]}</Badge>;
+}
+
+const evidenceTones: Record<EvidenceStatus, BadgeTone> = {
+  evidence_confirmed: "success",
+  version_indicator: "info",
+  informational: "neutral",
+};
+
+export function EvidenceBadge({ status }: { status: EvidenceStatus }) {
+  return <Badge tone={evidenceTones[status]}>{evidenceLabels[status]}</Badge>;
+}
+
+const triageTones: Record<TriageStatus, BadgeTone> = {
+  open: "neutral",
+  in_progress: "info",
+  accepted: "warning",
+  false_positive: "neutral",
+  resolved: "success",
+};
+
+export function TriageBadge({ status }: { status: TriageStatus }) {
+  return <Badge tone={triageTones[status]}>{triageLabels[status]}</Badge>;
+}
+
+const scanStatusTones: Record<ScanStatus, BadgeTone> = {
+  queued: "neutral",
+  running: "info",
+  completed: "success",
+  failed: "danger",
+  cancelled: "warning",
+};
+
+export function ScanStatusBadge({ status }: { status: ScanStatus }) {
+  return <Badge tone={scanStatusTones[status]}>{scanStatusLabels[status]}</Badge>;
+}
+
+const scanJobStatusTones: Record<ScanJobStatus, BadgeTone> = {
+  queued: "neutral",
+  running: "info",
+  completed: "success",
+  failed: "danger",
+  skipped: "neutral",
+  not_assessed: "warning",
+};
+
+export function ScanJobStatusBadge({ status }: { status: ScanJobStatus }) {
+  return <Badge tone={scanJobStatusTones[status]}>{scanJobStatusLabels[status]}</Badge>;
+}
+
 export function RoleBadge({ role }: { role: Role }) {
   return <Badge tone={role === "owner" || role === "admin" ? "accent" : "neutral"}>{titleCase(role)}</Badge>;
 }
 
-export function SoonBadge() {
-  return <Badge tone="neutral">Coming soon</Badge>;
+export function SoonBadge({ label = "Coming soon" }: { label?: string }) {
+  return <Badge tone="neutral">{label}</Badge>;
 }

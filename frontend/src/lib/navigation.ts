@@ -24,9 +24,9 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard, status: "live" },
   { label: "Assets", href: "/assets", icon: Globe, status: "live" },
-  { label: "Website Scans", href: "/website-scans", icon: ScanLine, status: "soon" },
+  { label: "Website Scans", href: "/website-scans", icon: ScanLine, status: "live" },
   { label: "Infrastructure", href: "/infrastructure", icon: Server, status: "soon" },
-  { label: "Vulnerabilities", href: "/vulnerabilities", icon: Bug, status: "soon" },
+  { label: "Vulnerabilities", href: "/vulnerabilities", icon: Bug, status: "live" },
   { label: "AI Security Analyst", href: "/ai-analyst", icon: Bot, status: "soon" },
   { label: "Reports", href: "/reports", icon: FileText, status: "live" },
   { label: "Monitoring", href: "/monitoring", icon: Activity, status: "soon" },

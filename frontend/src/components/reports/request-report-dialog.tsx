@@ -21,6 +21,8 @@ interface RequestReportDialogProps {
   loading: boolean;
   error: unknown;
   onRetry: () => void;
+  /** The assessment to preselect. A caller that opens the dialog for one assessment mounts it while it is open. */
+  initialScanId?: string;
 }
 
 /** The refusal of a request, with the limit the API named when it named one. */
@@ -42,9 +44,10 @@ export function RequestReportDialog({
   loading,
   error,
   onRetry,
+  initialScanId = "",
 }: RequestReportDialogProps) {
   const toast = useToast();
-  const [scanId, setScanId] = useState("");
+  const [scanId, setScanId] = useState(initialScanId);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
