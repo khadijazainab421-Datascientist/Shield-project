@@ -36,8 +36,10 @@ PURGER_ROLE = "audit_purger"
 RETENTION_ROLE = "audit_retention"
 # The assessment worker connects as this role and no other. It may read and
 # write only the assessment tables (never users, sessions, memberships,
-# challenges, reports, or the retention policy), may never delete a row, and
-# may not add a hostname to an approved scope.
+# challenges, or the retention policy), may never delete a row, and may not add
+# a hostname to an approved scope. Since WP9 it may also read and update the
+# `reports` rows the API created, so that the report task can store the outcome
+# of a generation; it may never create or delete a report.
 WORKER_ROLE = "cybershield_worker"
 
 # --- Tenant context -------------------------------------------------------------
@@ -117,3 +119,22 @@ SCAN_ERROR_INTERNAL = "internal_error"
 # The observations list of a scan is bounded before it is stored.
 MAX_SCAN_OBSERVATIONS = 500
 MAX_SCAN_OBSERVATIONS_BYTES = 256 * 1024
+
+# --- Report worker (WP9, plan Section 5.3, "Report storage") -------------------------
+# The `reports` queue carries the PDF generation, so that a report never waits
+# behind an assessment and an assessment never waits behind a report.
+REPORTS_QUEUE = "reports"
+GENERATE_REPORT_TASK = "reports.generate"
+# Machine-readable report failure reasons stored in `reports.error`.
+REPORT_ERROR_ENQUEUE_FAILED = "enqueue_failed"
+REPORT_ERROR_WORKER_LOST = "worker_lost"
+REPORT_ERROR_WORKER_UNAVAILABLE = "worker_unavailable"
+REPORT_ERROR_SCAN_NOT_COMPLETED = "scan_not_completed"
+REPORT_ERROR_TOO_LARGE = "report_too_large"
+REPORT_ERROR_STORAGE = "storage_error"
+REPORT_ERROR_TIME_LIMIT = "time_limit_exceeded"
+REPORT_ERROR_INTERNAL = "internal_error"
+# `reports.error` of a report whose stored file cannot be served: it is absent,
+# or its size or SHA-256 no longer matches the row.
+REPORT_ERROR_FILE_MISSING = "file_missing"
+REPORT_ERROR_INTEGRITY = "integrity_check_failed"

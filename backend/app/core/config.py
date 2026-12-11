@@ -86,6 +86,21 @@ class Settings(BaseSettings):
     SCAN_TASK_RETRY_DELAY_SECONDS: int = Field(default=5, ge=1, le=300)
     WORKER_CONCURRENCY: int = Field(default=1, ge=1, le=2)
 
+    # --- Report worker (WP9) --------------------------------------------------------
+    # The report task runs on a queue of its own, with its own time limits. The
+    # broker's visibility timeout is shared by every task (above), so it must
+    # also exceed the report hard limit.
+    REPORTS_QUEUE: str = "reports"
+    REPORT_SOFT_TIME_LIMIT_SECONDS: int = Field(default=60, ge=10, le=600)
+    REPORT_HARD_TIME_LIMIT_SECONDS: int = Field(default=90, ge=20, le=900)
+    # A queued or generating report older than this has lost its worker: a
+    # redelivered message may take it over, and a new request for the same
+    # assessment records it as failed.
+    REPORT_STALE_AFTER_SECONDS: int = Field(default=300, ge=60, le=3600)
+    # A retry applies only to a database failure before the report was claimed.
+    REPORT_TASK_MAX_RETRIES: int = Field(default=3, ge=0, le=10)
+    REPORT_TASK_RETRY_DELAY_SECONDS: int = Field(default=5, ge=1, le=300)
+
     # --- Sessions and authentication ---------------------------------------------
     SESSION_COOKIE_NAME: str = "cybershield_session"
     CSRF_COOKIE_NAME: str = "cybershield_csrf"
@@ -185,6 +200,17 @@ class Settings(BaseSettings):
     def _strip_base_url(cls, value: str) -> str:
         return value.rstrip("/")
 
+    @field_validator("REPORT_STORAGE_DIR")
+    @classmethod
+    def _absolute_report_storage_dir(cls, value: Path) -> Path:
+        """A relative directory is resolved against `backend/`.
+
+        The API reads report files and the worker writes them. A relative path
+        would depend on the directory each process was started from, so the two
+        could resolve it to different places.
+        """
+        return value if value.is_absolute() else (BACKEND_ROOT / value).resolve()
+
     @field_validator("CORS_ORIGINS")
     @classmethod
     def _no_wildcard_origin(cls, value: str) -> str:
@@ -250,6 +276,18 @@ class Settings(BaseSettings):
                 problems.append("SCAN_STALE_AFTER_SECONDS must exceed three heartbeat intervals")
             if self.SCAN_RECONCILE_INTERVAL_SECONDS >= self.SCAN_STALE_AFTER_SECONDS:
                 problems.append("SCAN_RECONCILE_INTERVAL_SECONDS must be shorter than SCAN_STALE_AFTER_SECONDS")
+            if self.REPORT_HARD_TIME_LIMIT_SECONDS <= self.REPORT_SOFT_TIME_LIMIT_SECONDS:
+                problems.append("REPORT_HARD_TIME_LIMIT_SECONDS must exceed REPORT_SOFT_TIME_LIMIT_SECONDS")
+            if self.REPORT_STALE_AFTER_SECONDS <= self.REPORT_HARD_TIME_LIMIT_SECONDS:
+                problems.append(
+                    "REPORT_STALE_AFTER_SECONDS must exceed REPORT_HARD_TIME_LIMIT_SECONDS "
+                    "so that a healthy report task is never taken over"
+                )
+            if self.SCAN_VISIBILITY_TIMEOUT_SECONDS <= self.REPORT_HARD_TIME_LIMIT_SECONDS:
+                problems.append(
+                    "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed REPORT_HARD_TIME_LIMIT_SECONDS "
+                    "so that a healthy report task is never redelivered"
+                )
             if self.RATE_LIMIT_BACKEND != "redis":
                 problems.append("RATE_LIMIT_BACKEND must be 'redis' in production")
             if not self.COOKIE_SECURE:

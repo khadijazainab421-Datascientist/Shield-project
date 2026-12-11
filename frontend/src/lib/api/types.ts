@@ -292,6 +292,51 @@ export interface FindingSummaryOut {
   triaged_at: string | null;
 }
 
+/* Reports (WP9). */
+
+export type ReportStatus = "queued" | "generating" | "ready" | "failed" | "missing";
+
+/** A row of `GET /reports`. The storage key is never returned. */
+export interface ReportOut {
+  id: string;
+  organization_id: string;
+  scan_id: string;
+  asset_id: string;
+  requested_by_user_id: string | null;
+  type: "assessment";
+  status: ReportStatus;
+  size_bytes: number | null;
+  sha256: string | null;
+  generator: string;
+  error: string | null;
+  retention_until: string | null;
+  generated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateReportRequest {
+  scan_id: string;
+}
+
+/** A row of `GET /scans`, the list the report request dialog reads. */
+export interface ScanOut {
+  id: string;
+  organization_id: string;
+  asset_id: string;
+  requested_by_user_id: string | null;
+  status: ScanStatus;
+  cancel_requested_at: string | null;
+  configuration: Record<string, unknown>;
+  summary: Record<string, unknown> | null;
+  observations: unknown[];
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ApiErrorEnvelope {
   error: {
     code: string;

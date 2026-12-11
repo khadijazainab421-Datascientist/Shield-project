@@ -271,9 +271,10 @@ def command_up(_: argparse.Namespace) -> int:
     print(f"PostgreSQL running; database '{DATABASE_NAME}' migrated to head.")
     print(f"Redis running on 127.0.0.1:{redis.port}.")
     print(f"Wrote {ENV_FILE.relative_to(BACKEND_ROOT.parent)}.")
-    print("Start the API with:  uvicorn app.main:app --reload --port 8000")
+    print("Start the API with:  uvicorn app.main:app --reload --port 8000 --timeout-keep-alive 65")
     print(
-        "Start the worker with:  celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance --concurrency 1"
+        "Start the worker with:  celery -A app.worker.celery_app:celery_app worker "
+        "-Q scans,maintenance,reports --concurrency 1"
     )
     return 0
 

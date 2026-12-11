@@ -127,6 +127,48 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return payload as T;
 }
 
+export interface BlobResponse {
+  blob: Blob;
+  /** The name the API's `Content-Disposition` gives the file, when it names one. */
+  filename: string | null;
+}
+
+/**
+ * Calls the API for a file. The answer is returned as a blob, so that an
+ * error answer (JSON) is reported like any other API error instead of being
+ * opened in a tab.
+ */
+export async function apiBlob(path: string, signal?: AbortSignal): Promise<BlobResponse> {
+  const url = new URL(path, window.location.origin);
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      method: "GET",
+      headers: { Accept: "application/pdf, application/json" },
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw new ApiError(0, null);
+  }
+
+  if (!response.ok) {
+    const text = await response.text();
+    const payload: unknown = text ? parseJson(text) : null;
+    if (response.status === 401 && unauthorizedHandler && !isSignIn(path)) unauthorizedHandler();
+    throw new ApiError(response.status, payload);
+  }
+  return { blob: await response.blob(), filename: filenameOf(response.headers.get("Content-Disposition")) };
+}
+
+/** The quoted file name of a `Content-Disposition` header. */
+function filenameOf(header: string | null): string | null {
+  const match = header?.match(/filename="([^"]+)"/i);
+  return match ? match[1] : null;
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;

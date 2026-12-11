@@ -1,9 +1,9 @@
-"""The Celery application for the assessment worker (WP5-B).
+"""The Celery application for the assessment and report worker (WP5-B, WP9).
 
-    celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance --concurrency 1
+    celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance,reports --concurrency 1
     celery -A app.worker.celery_app:celery_app beat
 
-Two queues:
+Three queues:
 
 * `scans` carries `scans.run_scan`. A message names one scan and the
   organization that owns it; everything else (the approved scope, the targets)
@@ -14,6 +14,10 @@ Two queues:
   worker process (`-Q maintenance`) and is never queued behind assessments on
   the `scans` queue. With a single worker at concurrency 1 the sweep runs
   between two assessments.
+* `reports` carries `reports.generate` (WP9). A message names one report row
+  and its organization; the task reads the assessment from the database inside
+  the worker's own tenant-scoped transaction, builds the PDF, and stores it. It
+  has a queue of its own so that a report never waits behind an assessment.
 
 Delivery is at-least-once (`task_acks_late`) with a visibility timeout longer
 than the hard time limit, so a healthy assessment is never redelivered, and
@@ -21,8 +25,9 @@ than the hard time limit, so a healthy assessment is never redelivered, and
 the queue. Redelivery is safe because the task claims its scan with a single
 conditional update and never re-probes a scan that has already started.
 
-The API publishes through `enqueue_scan`, which never retries: a broker outage
-is reported to the caller at once instead of hiding behind a retry loop.
+The API publishes through `enqueue_scan` and `enqueue_report`, which never
+retry: a broker outage is reported to the caller at once instead of hiding
+behind a retry loop.
 """
 
 from __future__ import annotations
@@ -36,7 +41,7 @@ from celery import Celery
 from kombu.exceptions import KombuError
 
 from app.core.config import Settings, get_settings
-from app.core.constants import RECONCILE_SCANS_TASK, RUN_SCAN_TASK
+from app.core.constants import GENERATE_REPORT_TASK, RECONCILE_SCANS_TASK, RUN_SCAN_TASK
 
 # Redis key that records "a message for this scan is believed to be in the
 # queue". It only suppresses duplicate re-publication by the reconciliation;
@@ -67,6 +72,7 @@ def celery_configuration(settings: Settings) -> dict[str, Any]:
         "task_routes": {
             RUN_SCAN_TASK: {"queue": settings.SCAN_QUEUE},
             RECONCILE_SCANS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
+            GENERATE_REPORT_TASK: {"queue": settings.REPORTS_QUEUE},
         },
         "task_acks_late": True,
         "task_reject_on_worker_lost": True,
@@ -96,7 +102,7 @@ def celery_configuration(settings: Settings) -> dict[str, Any]:
 
 
 def build_celery_app(settings: Settings | None = None) -> Celery:
-    app = Celery("cybershield", include=("app.worker.tasks",))
+    app = Celery("cybershield", include=("app.worker.tasks", "app.worker.report_tasks"))
     app.conf.update(celery_configuration(settings or get_settings()))
     return app
 
@@ -130,6 +136,29 @@ def enqueue_scan(scan_id: UUID | str, organization_id: UUID | str, *, settings: 
     except KombuError as exc:
         raise BrokerUnavailable("the assessment could not be queued") from exc
     mark_dispatched(scan_id, settings=settings)
+    return str(result.id)
+
+
+def enqueue_report(report_id: UUID | str, organization_id: UUID | str, *, settings: Settings | None = None) -> str:
+    """Publish one report generation and return its task id (WP9).
+
+    Raises `BrokerUnavailable` when the broker cannot be reached. The publish is
+    not retried: the caller reports the outage instead of holding the request.
+    """
+    settings = settings or get_settings()
+    try:
+        result = celery_app.send_task(
+            GENERATE_REPORT_TASK,
+            args=[str(report_id), str(organization_id)],
+            queue=settings.REPORTS_QUEUE,
+            soft_time_limit=settings.REPORT_SOFT_TIME_LIMIT_SECONDS,
+            time_limit=settings.REPORT_HARD_TIME_LIMIT_SECONDS,
+            retry=False,
+            retry_policy={"max_retries": 0},
+            ignore_result=True,
+        )
+    except KombuError as exc:
+        raise BrokerUnavailable("the report could not be queued") from exc
     return str(result.id)
 
 
@@ -177,6 +206,7 @@ __all__ = [
     "configure_celery",
     "dispatch_marker_present",
     "dispatch_marker_ttl",
+    "enqueue_report",
     "enqueue_scan",
     "mark_dispatched",
 ]

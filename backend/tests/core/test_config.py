@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings, get_settings
+from app.core.config import BACKEND_ROOT, Settings, get_settings
 from app.core.constants import AUDIT_PURGE_BATCH_DEFAULT, AUDIT_PURGE_BATCH_HARD_MAX
 from tests.support.settings import production_settings
 
@@ -47,6 +49,18 @@ def test_a_valid_production_configuration_is_accepted() -> None:
         (
             {"SCAN_RECONCILE_INTERVAL_SECONDS": 120, "SCAN_STALE_AFTER_SECONDS": 120},
             "SCAN_RECONCILE_INTERVAL_SECONDS must be shorter than SCAN_STALE_AFTER_SECONDS",
+        ),
+        (
+            {"REPORT_HARD_TIME_LIMIT_SECONDS": 60, "REPORT_SOFT_TIME_LIMIT_SECONDS": 60},
+            "REPORT_HARD_TIME_LIMIT_SECONDS must exceed REPORT_SOFT_TIME_LIMIT_SECONDS",
+        ),
+        (
+            {"REPORT_STALE_AFTER_SECONDS": 90, "REPORT_HARD_TIME_LIMIT_SECONDS": 90},
+            "REPORT_STALE_AFTER_SECONDS must exceed REPORT_HARD_TIME_LIMIT_SECONDS",
+        ),
+        (
+            {"SCAN_VISIBILITY_TIMEOUT_SECONDS": 120, "REPORT_HARD_TIME_LIMIT_SECONDS": 120},
+            "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed REPORT_HARD_TIME_LIMIT_SECONDS",
         ),
     ],
 )
@@ -103,6 +117,44 @@ def test_cors_origins_are_explicit_and_never_a_wildcard() -> None:
         Settings(**base, CORS_ORIGINS="https://app.example.com,*")
     settings = Settings(**base, CORS_ORIGINS="https://app.example.com, https://admin.example.com")
     assert settings.cors_origins == ["https://app.example.com", "https://admin.example.com"]
+
+
+def test_the_report_settings_have_their_defaults_and_bounds() -> None:
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    settings = Settings(**base)
+    assert settings.REPORTS_QUEUE == "reports"
+    assert settings.REPORT_SOFT_TIME_LIMIT_SECONDS == 60
+    assert settings.REPORT_HARD_TIME_LIMIT_SECONDS == 90
+    assert settings.REPORT_STALE_AFTER_SECONDS == 300
+    assert settings.REPORT_TASK_MAX_RETRIES == 3
+    assert settings.REPORT_TASK_RETRY_DELAY_SECONDS == 5
+    assert settings.REPORT_MAX_BYTES == 10 * 1024 * 1024
+    assert settings.REPORT_RATE_LIMIT_PER_HOUR == 20
+    for invalid in (
+        {"REPORT_SOFT_TIME_LIMIT_SECONDS": 9},
+        {"REPORT_HARD_TIME_LIMIT_SECONDS": 19},
+        {"REPORT_STALE_AFTER_SECONDS": 59},
+        {"REPORT_TASK_MAX_RETRIES": 11},
+        {"REPORT_TASK_RETRY_DELAY_SECONDS": 0},
+        {"REPORT_MAX_BYTES": 1023},
+        {"REPORT_MAX_BYTES": 50 * 1024 * 1024 + 1},
+        {"REPORT_RATE_LIMIT_PER_HOUR": 0},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**base, **invalid)
+
+
+def test_a_relative_report_storage_directory_is_resolved_against_the_backend_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The API reads report files and the worker writes them: both must resolve the same directory."""
+    # The default, whatever the test session exported for the other suites.
+    monkeypatch.delenv("REPORT_STORAGE_DIR", raising=False)
+    base = {"_env_file": None, "APP_ENV": "development", "DATABASE_URL": "postgresql+psycopg://x@/x"}
+    assert Settings(**base).REPORT_STORAGE_DIR == BACKEND_ROOT / "var" / "reports"
+    assert Settings(**base, REPORT_STORAGE_DIR="var/other").REPORT_STORAGE_DIR == BACKEND_ROOT / "var" / "other"
+    absolute = Settings(**base, REPORT_STORAGE_DIR=Path("/srv/reports")).REPORT_STORAGE_DIR
+    assert absolute == Path("/srv/reports")
 
 
 def test_settings_are_cached() -> None:

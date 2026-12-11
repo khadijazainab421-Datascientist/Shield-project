@@ -70,3 +70,8 @@ exclude_also = [
 # Celery ships no type information; the worker uses only its documented API.
 module = ["celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# ReportLab ships no type information; the report builder uses only its documented API.
+module = ["reportlab.*"]
+ignore_missing_imports = true

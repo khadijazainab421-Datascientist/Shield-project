@@ -49,6 +49,8 @@ from app.modules.assets.schemas import (
 )
 from app.modules.auth.dependencies import Principal, get_current_principal
 from app.modules.auth.service import RequestContext, utcnow
+from app.modules.reports.dependencies import get_report_storage
+from app.modules.reports.storage import ReportStorage
 
 router = APIRouter(prefix="/api/v1/assets", tags=["assets"])
 
@@ -222,8 +224,9 @@ def update_asset(
         Action.ASSET_DELETE,
         summary="Delete an asset",
         description=(
-            "Soft delete: the asset is no longer returned by the API, its pending challenges are "
-            "cancelled, and its audit records are kept for the retention period."
+            "Soft delete: the asset is no longer returned by the API and its pending challenges are "
+            "cancelled. Its PDF reports are deleted with the files stored for them. Its audit records are "
+            "kept for the retention period."
         ),
         csrf=True,
     ),
@@ -234,8 +237,11 @@ def delete_asset(
     principal: Principal = Depends(get_current_principal),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    storage: ReportStorage = Depends(get_report_storage),
 ) -> MessageOut:
-    service.delete_asset(db, principal=principal, asset_id=asset_id, context=_context(request, settings))
+    service.delete_asset(
+        db, principal=principal, asset_id=asset_id, context=_context(request, settings), storage=storage
+    )
     return MessageOut(message=DELETED_MESSAGE)
 
 

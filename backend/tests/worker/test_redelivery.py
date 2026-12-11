@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.constants import (
+    GENERATE_REPORT_TASK,
     RECONCILE_SCANS_TASK,
     RUN_SCAN_TASK,
     SCAN_ERROR_WORKER_LOST,
@@ -529,6 +530,7 @@ def test_the_celery_configuration_matches_the_settings(tasks: Any, settings: Set
     assert configuration["task_routes"] == {
         RUN_SCAN_TASK: {"queue": settings.SCAN_QUEUE},
         RECONCILE_SCANS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
+        GENERATE_REPORT_TASK: {"queue": settings.REPORTS_QUEUE},
     }
     # At-least-once delivery, with a visibility timeout longer than the hard time limit.
     assert configuration["task_acks_late"] is True
@@ -550,6 +552,16 @@ def test_the_celery_configuration_matches_the_settings(tasks: Any, settings: Set
     assert tasks.run_scan.soft_time_limit == settings.SCAN_SOFT_TIME_LIMIT_SECONDS
     assert tasks.run_scan.time_limit == settings.SCAN_HARD_TIME_LIMIT_SECONDS
     assert tasks.run_scan.acks_late is True
+
+    # The report task runs on its own queue, with its own time limits, and its
+    # visibility timeout covers it as well (WP9).
+    from app.worker import report_tasks
+
+    assert report_tasks.generate_report.soft_time_limit == settings.REPORT_SOFT_TIME_LIMIT_SECONDS
+    assert report_tasks.generate_report.time_limit == settings.REPORT_HARD_TIME_LIMIT_SECONDS
+    assert report_tasks.generate_report.acks_late is True
+    assert report_tasks.generate_report.name == GENERATE_REPORT_TASK
+    assert settings.SCAN_VISIBILITY_TIMEOUT_SECONDS > settings.REPORT_HARD_TIME_LIMIT_SECONDS
 
 
 # ------------------------------------------------------------------ races
