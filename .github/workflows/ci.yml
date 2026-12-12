@@ -89,6 +89,11 @@ jobs:
       - name: Supply chain
         run: pip-audit -r requirements.txt --strict
 
+      # The test and tooling dependencies are installed by this job, so they
+      # are audited here too (WP11, decision D5(a)).
+      - name: Supply chain (development)
+        run: pip-audit -r requirements-dev.txt --strict
+
   frontend:
     name: Frontend (lint, types, tests, build, audit)
     runs-on: ubuntu-latest
