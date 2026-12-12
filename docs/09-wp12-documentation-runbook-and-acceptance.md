@@ -364,10 +364,12 @@ Outline of the completion report, for D1(a):
 - The manual acceptance on a domain the owner controls, the eight-step
   production-readiness test, and the optional Playwright smoke test were not
   run (G4).
-- Backup and restore were not executed: `pg_dump` and `pg_restore` are not
-  installed in this environment.
-- The CI result of the WP12 commit is in neither this document nor the
-  completion report (D7(a)).
+- Backup and restore were not executed: `pg_dump` and `pg_restore` are not on
+  `PATH` in this environment, although both ship with the `pgserver` bundle in
+  the backend virtualenv.
+- The CI result of the WP12 commit was in neither this document nor the
+  completion report at WP12 (D7(a)); it is recorded in
+  `docs/completion-report.md` §10 (§8.10).
 
 ## 8. Implementation record (2026-12-12)
 
@@ -475,7 +477,7 @@ its existing build.
 | Rules | `doc_checks.py`, against the catalog | 40 of 40 sections, each with its title, severity, evidence status, and version |
 | Rule texts | Comparison with the catalog | Title, group, description, rationale, remediation, verification steps, and references are equal for all 40 rules |
 | Settings | `doc_checks.py`, against `Settings` | 97 of 97 settings are in `.env.example` (74 active keys, 23 commented); no unknown key |
-| Commands | `--help` of `app.cli`, `tools/dev_services.py`, and `alembic`; the scripts in `frontend/package.json` | Every command in `README.md` and `docs/runbook.md` exists. `pg_dump` and `pg_restore` are not installed |
+| Commands | `--help` of `app.cli`, `tools/dev_services.py`, and `alembic`; the scripts in `frontend/package.json` | Every `app.cli`, `tools/dev_services.py`, `alembic`, and `npm run` command in `README.md` and `docs/runbook.md` exists, except `python -m app.cli retention run`, which both documents name as not implemented. The documents also name `npm ci`, `npm test`, `npm start`, and `npm audit`, and the tool commands `uvicorn`, `celery`, `next start`, `pytest`, `ruff`, `mypy`, `pip-audit`, `pip install`, and `python3.11 -m venv`. `pg_dump` and `pg_restore` are not on `PATH`; both ship with the `pgserver` bundle in the backend virtualenv |
 | Links | `link_secret_checks.py` | The 40 internal anchors of `docs/rules.md` resolve; there is no relative markdown link; of 316 backticked path references, 275 resolve to a file, 31 are the shorthand `docs/01` to `docs/09`, and 10 are noted in the report |
 | Secrets | `link_secret_checks.py` | No private key, cloud or API token, JWT, or URL with a password; every credential in `.env.example` is `CHANGE_ME`; the eight high-entropy strings are setting names, the repository path, the branch name, and a temporary directory |
 | Read-through | Each document read against the code | §8.6 |
@@ -510,22 +512,22 @@ outputs `facts.json`, `routes.json`, `gate_results.json`, `gate_run.log`,
 | G4 | Reported. §7 of this document and §9 of the report list what was not run. |
 | G5 | The mapping is in `docs/completion-report.md` §3.2. |
 | G6 | `DB_ECHO` and `TRUSTED_PROXY` are commented lines in `.env.example`. |
-| G7 | `docs/01` §8 has the WP0–WP12 table. The status line at the top of `docs/01` is unchanged (§8.8). |
+| G7 | `docs/01` §8 has the WP0–WP12 table. The status line at the top of `docs/01` was left unchanged at WP12 (D6(a)) and was corrected after the closure review (§8.10). |
 | G8 | Reported: `docs/completion-report.md` §6, item 19. |
 | G9 | Each generated document carries a regeneration note. Nothing in the test suite compares the documents with the code (D5(a)). |
-| G10 | The CI result is in no document; it is reported to the owner after the run (D7(a)). |
+| G10 | The CI result was reported to the owner after the run (D7(a)). It is recorded in `docs/completion-report.md` §10, which was added after the WP12 commit (§8.10). |
 | G11 | Reported in `README.md`, `docs/01` §8, and `docs/completion-report.md` §1 and §6 item 24. `main` is unchanged. |
 | G12 | The runbook lists the four values as "owner to set" (D9(a)). |
 | G13 | Reported in `README.md`, `docs/01` §8, and `docs/completion-report.md` §6 item 4. No dialog was added. |
 
 ### 8.8 Not verified, and remaining risks
 
-- **The CI result.** One run is dispatched on the WP12 commit after it is pushed; its result is reported to the owner (D7(a), G10).
+- **The CI result.** One run is dispatched on the WP12 commit after it is pushed; its result is reported to the owner (D7(a), G10) and is recorded in `docs/completion-report.md` §10 (§8.10).
 - **The format of the completion report** is provisional (G1).
-- **The status line at the top of `docs/01`** still says that WP0 to WP2 are complete and WP3 onward is next. D6(a) approved the update of Section 8 only.
-- **The comment on `RETENTION_DATABASE_URL` in `.env.example`** says that the role is used only by `app.cli retention run`, which does not exist. D6(a) approved two commented lines only.
+- **The status line at the top of `docs/01`** said that WP0 to WP2 were complete and WP3 was next. D6(a) approved the update of Section 8 only. It was corrected after the closure review (§8.10).
+- **The comment on `RETENTION_DATABASE_URL` in `.env.example`** said that the role is used only by `app.cli retention run`, which does not exist. D6(a) approved two commented lines only. It was corrected after the closure review (§8.10).
 - **The 61 external links of `docs/rules.md`** were not fetched: this environment has no outbound access to those hosts.
-- **Backup and restore** were not executed: `pg_dump` and `pg_restore` are not installed here.
+- **Backup and restore** were not executed: `pg_dump` and `pg_restore` are not on `PATH` here, although both ship with the `pgserver` bundle in the backend virtualenv.
 - **The frontend build ran in a copy**, not in place.
 - **The gate command's file list** is the WP11 mapping (G5).
 - **Three PostgreSQL server processes from earlier test runs** are still alive under `/tmp/cybershield-test-*`; the two WP12 runs started and stopped their own.
@@ -540,3 +542,26 @@ the same branch. No pull request is opened, nothing is merged into `main`, and
 nothing is deployed (D8(a)). One `workflow_dispatch` run of the CI workflow is
 dispatched on that commit; the result is reported to the owner and is not
 recorded here (D7(a)).
+
+### 8.10 After the closure review
+
+The Phase 1 closure review that followed WP12 found statements in the documents
+that did not match the tree. A documentation-only pass after the WP12 commit
+corrected them; no application code, test, migration, dependency, or
+configuration value changed. The counts in §8.5 are those of the WP12 commit; the checks were re-run
+on the corrected documents, and `docs/completion-report.md` §5.3 records the
+re-run.
+
+| Document | Correction |
+|---|---|
+| `docs/01`, status line | It said that WP0 to WP2 were complete and WP3 was next. It now says that Phase 1 is implemented through WP12. |
+| `docs/01` §3 and the answer to Q2 | They said that Compose files are written for the VPS. They now say that none has been written. `docs/08` G6 quotes the earlier wording. |
+| `docs/01` §5.3 | The purge is named as the operator command `python -m app.cli organizations purge`, for which no schedule is set. |
+| `docs/01` §5.7 | It named `FORCE ROW LEVEL SECURITY`. The migrations enable row-level security without `FORCE`; the policies apply to the application role because it does not own the tables and cannot bypass row-level security. The feasibility spike of Section 3.1 did use `FORCE`. |
+| `docs/01` §8 | The two further gaps are no longer called "not roadmap items": the deletion dialog is described as the item of §5.3, step 5. "Not verified" lists what the completion report lists. |
+| `.env.example` | The comment on `RETENTION_DATABASE_URL` no longer names a command that does not exist. |
+| `docs/runbook.md` §7 and §11 | The backup tools are described as present in the backend virtualenv but not on `PATH`; the downgrades are described as exercised on empty databases by `tests/db/test_migrations.py`. |
+| `docs/completion-report.md` | Criterion 9 names two more test files, the commands row says which commands were checked, items 15 and 18 give the accurate reasons, and §10 records the CI result. |
+
+The format of the completion report is still provisional: Document 3 has not
+been committed.

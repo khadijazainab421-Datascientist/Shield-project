@@ -185,10 +185,12 @@ SHA-256: a file without its row is unreachable, and a row whose file is absent
 or different is marked `missing` on the next download.
 
 *Written, not executed.* These are the standard `pg_dump`, `pg_restore`, and
-`tar` invocations. `pg_dump` and `pg_restore` are not installed in the
-environment where this runbook was written, so the commands were neither run nor
-checked against a tool's `--help`. The owner has to rehearse the restore before
-relying on it.
+`tar` invocations. The backup and the restore have not been run. `pg_dump` and
+`pg_restore` are not on `PATH` in the environment where this runbook was
+written, but both ship with the `pgserver` bundle in the backend virtualenv
+(version 16.2, the version of the development server). The commands were not
+run and were not checked against a tool's `--help`. The owner has to rehearse
+the restore before relying on it.
 
 ```bash
 # BACKUP_DATABASE_URL is a libpq connection string (postgresql://user:password@host:port/database)
@@ -299,8 +301,11 @@ raises an alert.
 4. Restart the API, the worker or workers, and beat.
 5. Check `GET /health/ready`.
 
-The four migrations define `downgrade()` functions, but they were not
-exercised. The way back from a failed upgrade is the backup taken in step 1.
+The four migrations define `downgrade()` functions. The test suite runs them
+on empty databases (`tests/db/test_migrations.py`): upgrade to head, downgrade
+to base, and upgrade again; and the steps down from `0004` to `0003` and from
+`0002` to `0001`. A downgrade on a database that holds data has not been
+rehearsed. The way back from a failed upgrade is the backup taken in step 1.
 
 ## 12. Not in this runbook
 

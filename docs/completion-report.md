@@ -8,8 +8,9 @@ confirmed against Document 3.
 
 Written on 2026-12-12, at WP12, on the branch `arena/92f5b127-shield-project`.
 It describes the tree at the commit that introduced it. The CI result of that
-commit is not in this document: the run is dispatched after the commit, and its
-result is reported to the owner (D7(a)).
+commit was not in the document as committed: the run is dispatched after the
+commit, and its result is reported to the owner (D7(a)). Section 10, added after
+the run, records it.
 
 ## 1. Summary and status
 
@@ -28,7 +29,7 @@ documentation, the runbook, and this report, and ran the acceptance suites.
 | Frontend suite | 270 tests in 34 files, all passed; lint, type check, build, and audit clean |
 | Static checks and audits | ruff format, ruff check, mypy, `alembic check`, and two `pip-audit --strict` runs: all clean |
 | Acceptance criteria of §5.9 | 14 met, with the evidence named in Section 4; criterion 14 is partly met because the retention command does not exist |
-| Incomplete or unverified items | 25, each with its reason (Section 6) |
+| Incomplete or unverified items | 25 at the WP12 commit, each with its reason (Section 6); Section 10 closes items 21, 22, and 25, so 22 remain open |
 | Not run | the manual acceptance on an owner-controlled domain, the eight-step production-readiness test, the assessment of a public domain, the HTTP file verification end to end, the Playwright smoke test, a browser pass, a production start, and backup and restore (Section 9) |
 
 **`main` does not contain this state.** `origin/main` is `8325ca4`, the merge of
@@ -701,7 +702,7 @@ Executed tests:
 | 6 | Every dashboard value comes from real data; charts show empty states until data exists | Met | `tests/dashboard/test_summary_api.py`, `test_trends_api.py`, `test_severity_distribution_api.py`; the dashboard page, read at WP12 | The dashboard page has no component test; its empty states were verified by reading the code |
 | 7 | Later-phase navigation items are clearly labeled and contain no dead controls | Met | `components/layout/shell.test.tsx` (the three links carry "Soon"; `/infrastructure` shows "Coming soon"), `lib/navigation.test.ts`, `components/ui/states.test.tsx`; the three pages, read at WP12 | The pages do not name the phase they belong to, although `docs/07` says they stay "Coming soon" with their phase |
 | 8 | The cross-tenant, egress security, and scanner validation suites pass, including the redirect-scope regression | Met | Gates 3, 4, and 5 (216, 199, and 240 tests) | — |
-| 9 | The role matrix tests pass for all four roles and come from the enforced matrix; every non-public route declares an action; operator role assignment is authenticated, constrained, and audited; no API route changes membership or roles | Met | `tests/core/test_permissions.py` (7), `tests/auth/test_permissions_dependency.py` (115), `tests/security/test_route_inventory.py` (3), `tests/organizations/test_members_cli.py` | — |
+| 9 | The role matrix tests pass for all four roles and come from the enforced matrix; every non-public route declares an action; operator role assignment is authenticated, constrained, and audited; no API route changes membership or roles | Met | `tests/core/test_permissions.py` (7), `tests/auth/test_permissions_dependency.py` (115), `tests/security/test_route_inventory.py` (3), `tests/organizations/test_members_cli.py`, `tests/organizations/test_members_api.py` (the member list), `tests/auth/test_users_cli.py` (`test_no_api_route_creates_a_user`) | — |
 | 10 | Verification and reset links work from the development outbox, and no token appears in any log | Met | Gate 1 (18 tests), including `test_no_token_appears_in_any_log_record_or_response`; the `/verify-email` and `/reset-password` pages; the WP10 browser check opened the verification link | The reset link was not opened in a browser, and the reset-password page has no component test |
 | 11 | A report can be downloaded by its own organization and returns 404 for another | Met | `tests/reports/test_report_cross_tenant.py` (7 tests, Gate 3) | — |
 | 12 | This report lists only tests that were run, with their real results | Met | Sections 3 and 5 | — |
@@ -767,18 +768,19 @@ was unchanged, and the preview answered `200` on `/health/ready` through ports
 | Every application route is in `docs/api.md`, and the route tables name no route the application lacks | 46 of 46; the four routes named under "Deferred routes" do not exist in the application |
 | The rule sections of `docs/rules.md` are the catalog's rules, each with its title, severity, evidence status, and version | 40 of 40 |
 | Every setting is in `.env.example` | 97 of 97 (74 active keys, 23 commented); no unknown key |
-| The commands in `README.md` and `docs/runbook.md` | Every command named in either document is one of these: the `app.cli` subcommands, the three `tools/dev_services.py` commands, the `alembic` subcommands, and the npm scripts. Each was checked against the program's `--help` output or the frontend's script list. `pg_dump` and `pg_restore` are not installed here, and the `tar` commands of the backup procedure were not checked (Section 6, item 15) |
-| Every relative link in the new and changed documents resolves | The 40 internal anchors of `docs/rules.md` resolve to their headings, and the documents contain no relative markdown link. Of the 316 backticked path references, 275 resolve to a file; 31 are the shorthand `docs/01` to `docs/09`, each of which names exactly one file; 6 name the operator-created `.env`; 2 name roadmap test files the repository does not use; 2 name `docs/reference/`, which `docs/01` says was never added |
+| The commands in `README.md` and `docs/runbook.md` | The `app.cli` subcommands, the three `tools/dev_services.py` commands, the `alembic` subcommands, and the `npm run` scripts named in the two documents were checked against the program's `--help` output or the frontend's script list, and exist: `db bootstrap`, `outbox latest`, `users create`, `members add`, `members set-role`, `members remove`, `organizations purge`; `up`, `status`, `down`; `upgrade head`, `current`, `check`; `dev`, `build`, `lint`, `typecheck`. The documents also name `npm test` and `npm start` (aliases of the `test` and `start` scripts), `npm ci` and `npm audit` (npm's own commands), the tool commands `uvicorn`, `celery`, `next start`, `pytest`, `ruff`, `mypy`, `pip-audit`, `pip install`, and `python3.11 -m venv`, and `python -m app.cli retention run`, which both documents name as not implemented. The `pg_dump`, `pg_restore`, and `tar` invocations of the backup procedure in `docs/runbook.md` §7 were not run or checked against a tool's `--help` (Section 6, item 15) |
+| Every relative link in the new and changed documents resolves | The 40 internal anchors of `docs/rules.md` resolve to their headings, and the documents contain no relative markdown link. Of the 321 backticked path references, 280 resolve to a file; 31 are the shorthand `docs/01` to `docs/09`, each of which names exactly one file; 6 name the operator-created `.env`; 2 name roadmap test files the repository does not use; 2 name `docs/reference/`, which `docs/01` says was never added |
 | External links | The 61 external links (43 distinct) of `docs/rules.md` were not fetched: this environment has no outbound access to those hosts |
 | No secret pattern in the new and changed files | No private key, cloud or API token, JWT, or URL with a password was found. Every credential in `.env.example` is `CHANGE_ME`. The eight high-entropy strings are setting names, the repository path, the branch name, and a temporary directory |
-| Read-through of the documents | Five statements in `docs/rules.md` and `docs/api.md` were corrected: the sentence on paths relative to `/api/v1`, the `{id}` shorthand for path parameters (10 occurrences), the note on the bound observations list, and two notes that named the catalog's rationale as shown with a finding. Every text of the 40 rule sections equals the catalog's (title, group, description, rationale, remediation, verification steps, and references). The other statements were checked against the code; `docs/09` §8.6 lists the corrections in the other documents |
+| Read-through of the documents | Five statements in `docs/rules.md` and `docs/api.md` were corrected: the sentence on paths relative to `/api/v1`, the `{id}` shorthand for path parameters (10 occurrences), the note on the bound observations list, and two notes that named the catalog's rationale as shown with a finding. Every text of the 40 rule sections equals the catalog's (title, group, description, rationale, remediation, verification steps, and references). The other statements were checked against the code; `docs/09` §8.6 lists the corrections in the other documents, and `docs/09` §8.10 lists the corrections made after the commit |
 
 ### 5.4 CI
 
 One `workflow_dispatch` run of the CI workflow is dispatched on this commit
-after it is pushed. Its result is reported to the owner and is not recorded here
-(D7(a)). The last CI run recorded in the documents is WP11's: run `49003428353`
-on `4e0f069`, success, with both jobs successful.
+after it is pushed. Its result is reported to the owner and was not recorded in
+this section (D7(a)); Section 10 records it. The last CI run recorded in the
+documents before that is WP11's: run `49003428353` on `4e0f069`, success, with
+both jobs successful.
 
 ## 6. Incomplete or unverified items
 
@@ -798,17 +800,17 @@ on `4e0f069`, success, with both jobs successful.
 | 12 | Playwright smoke test | Not installed, not run | Optional in the roadmap | `docs/09` G4 |
 | 13 | HTTP file verification end to end | Not run | The probe's egress policy denies loopback and has no test switch | `docs/03` |
 | 14 | Assessment of a public domain | Never run | No outbound HTTPS or public DNS | `docs/03` |
-| 15 | Backup and restore | Written, not executed | `pg_dump` and `pg_restore` are not installed here | `docs/runbook.md` §7 |
+| 15 | Backup and restore | Written, not executed | `pg_dump` and `pg_restore` are not on `PATH` here; both ship with the `pgserver` bundle in the backend virtualenv and were not used | `docs/runbook.md` §7 |
 | 16 | A production start | Not run | No production environment here | `docs/runbook.md` §3 |
 | 17 | Organization purge on real data | Not run | The command was checked with `--help` only | `docs/runbook.md` §6 |
-| 18 | `alembic downgrade` | Not exercised | The four migrations define `downgrade()` | `docs/runbook.md` §11 |
+| 18 | `alembic downgrade` on a database with data | Not exercised | The four `downgrade()` functions run on empty databases in `tests/db/test_migrations.py` (to base, and from `0004` to `0003` and from `0002` to `0001`); none was run on data | `docs/runbook.md` §11 |
 | 19 | Reconnection after a broker restart | No backend test | Covered by `tools/feasibility/test_celery.py` and the WP5-B demonstration | `docs/09` G8 |
 | 20 | Component tests for the pages WP10 did not write | Not written | Out of WP10's scope | `docs/07` |
-| 21 | The status line at the top of `docs/01` | Stale | It still says that WP0 to WP2 are complete and WP3 onward is next. D6(a) approved the update of Section 8 only | `docs/01`, line 3 |
-| 22 | The comment on `RETENTION_DATABASE_URL` in `.env.example` | Inaccurate | It says the role is used only by `app.cli retention run`, a command that does not exist. D6(a) approved two commented lines only | `.env.example` |
+| 21 | The status line at the top of `docs/01` | Corrected after the commit | It said that WP0 to WP2 were complete and WP3 onward was next. D6(a) approved the update of Section 8 only | `docs/01`, line 3 |
+| 22 | The comment on `RETENTION_DATABASE_URL` in `.env.example` | Corrected after the commit | It said the role is used only by `app.cli retention run`, a command that does not exist. D6(a) approved two commented lines only | `.env.example` |
 | 23 | The format of this report | Provisional | Document 3 has never been committed | `docs/09` G1 |
 | 24 | `main` | Behind | `main` contains WP0 to WP8; WP9 to WP12 are on the feature branch | `docs/09` G11 |
-| 25 | The CI result of this commit | Not in this document | The run happens after the commit | `docs/09` G10, D7(a) |
+| 25 | The CI result of this commit | Recorded in Section 10 | The run happened after the commit; its result was added to this document after it | `docs/09` G10, D7(a) |
 
 ## 7. Deviations from the roadmap
 
@@ -899,3 +901,48 @@ on `4e0f069`, success, with both jobs successful.
 - A repeat of the WP5-B isolated end-to-end run (D2(a)).
 - A production start, a backup, a restore, an organization purge on real data,
   and the retention purge.
+
+## 10. Addendum: the CI result, and the corrections made after the commit
+
+This section was added after the WP12 commit, in the documentation pass that
+followed the Phase 1 closure review. The sections above describe the tree at
+that commit. No test result, count of tests, or gate result changed in this
+pass, and no application code, test, migration, dependency, or configuration
+value was touched.
+
+**The CI result of the WP12 commit** (Section 5.4; item 25 of Section 6).
+
+| Field | Value |
+|---|---|
+| Run | `49013658515`, `workflow_dispatch`, attempt 1 |
+| Commit | `8835aaa8387a98b99317bc2c4c9c28273ab9357c` |
+| Result | success; created at 19:02:35 UTC and completed at 19:09:41 UTC on 2026-12-12 |
+| Frontend job | success; 19:02:40 to 19:03:38 UTC |
+| Backend job | success; 19:02:40 to 19:09:40 UTC |
+
+The only annotations were two warnings that Node.js 20 is deprecated, one for
+each job: `actions/checkout@v4`, `actions/setup-node@v4`, and
+`actions/setup-python@v5` target Node.js 20 and were forced to run on Node.js
+24. No other run was made on the branch after it.
+
+**Corrections.** The closure review found statements that did not match the
+tree. They were corrected as follows.
+
+- Criterion 9 of Section 4 names `tests/organizations/test_members_api.py` and
+  `tests/auth/test_users_cli.py` beside the files it already named.
+- The commands row of Section 5.3 says which commands were checked and which
+  were only named.
+- Item 15 of Section 6: `pg_dump` and `pg_restore` are not on `PATH` here, but
+  both ship with the `pgserver` bundle in the backend virtualenv (16.2). A
+  read-only `pg_dump --schema-only` of the development database succeeded
+  during the review; the backup and restore procedures of `docs/runbook.md` §7
+  remain unexecuted.
+- Item 18 of Section 6: the downgrades run on empty databases in
+  `tests/db/test_migrations.py`; none was run on a database with data.
+- Items 21 and 22 of Section 6 are closed: the status line of `docs/01` and the
+  comment on `RETENTION_DATABASE_URL` in `.env.example` were corrected.
+- The document checks of Section 5.3 were re-run on the corrected documents;
+  the counts in the links and secrets rows are the re-run's.
+
+The format of this report is still provisional: Document 3 has not been
+committed (item 23 of Section 6).
