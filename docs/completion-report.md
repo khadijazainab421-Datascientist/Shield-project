@@ -1,0 +1,901 @@
+# Phase 1 completion report
+
+**Provisional format.** `docs/01` §5.10 requires this report "in the format
+required by Document 3", which has never been committed to the repository
+(`docs/09`, G1). This report follows the outline of `docs/09` §6.5, which was
+derived from `docs/01` §5.8 and §5.9 (WP12 decision D1(a)). Its layout has to be
+confirmed against Document 3.
+
+Written on 2026-12-12, at WP12, on the branch `arena/92f5b127-shield-project`.
+It describes the tree at the commit that introduced it. The CI result of that
+commit is not in this document: the run is dispatched after the commit, and its
+result is reported to the owner (D7(a)).
+
+## 1. Summary and status
+
+CyberShield Phase 1 is implemented: registration and sign-in with server-side
+sessions and four roles; organizations whose membership an operator manages;
+assets with DNS TXT or HTTP file ownership verification; assessments that run a
+fixed set of 40 safe configuration checks through one guarded outbound path;
+findings with evidence, triage, and history; a dashboard; PDF reports in private
+storage; an append-only audit log; and a Next.js console. WP12 added the
+documentation, the runbook, and this report, and ran the acceptance suites.
+
+| Area | State |
+|---|---|
+| Backend suite | 1,820 tests, all passed; 97 % statement coverage |
+| Acceptance gates (8) | 800 tests in 33 files, all passed |
+| Frontend suite | 270 tests in 34 files, all passed; lint, type check, build, and audit clean |
+| Static checks and audits | ruff format, ruff check, mypy, `alembic check`, and two `pip-audit --strict` runs: all clean |
+| Acceptance criteria of §5.9 | 14 met, with the evidence named in Section 4; criterion 14 is partly met because the retention command does not exist |
+| Incomplete or unverified items | 25, each with its reason (Section 6) |
+| Not run | the manual acceptance on an owner-controlled domain, the eight-step production-readiness test, the assessment of a public domain, the HTTP file verification end to end, the Playwright smoke test, a browser pass, a production start, and backup and restore (Section 9) |
+
+**`main` does not contain this state.** `origin/main` is `8325ca4`, the merge of
+pull request #6 of 2026-12-10, which contains WP0 to WP8. WP9 (`69a5083`), WP10
+(`beaa13c`), WP11 (`4e0f069`), and WP12 (this commit) are on the feature branch
+only. No pull request, merge, or deployment was made for them (D8(a)).
+
+## 2. Scope and deliverables
+
+### 2.1 Work packages
+
+| Package (roadmap §5.1) | Project package | Commit | Record | State |
+|---|---|---|---|---|
+| WP0 to WP2 | the same | `ba7bbc2` | — | Complete |
+| WP3 | the same | `c13d377` | — | Complete |
+| WP4 | the same | `85f75d3` | — | Complete |
+| WP5 | WP5-A | `3852353` | `docs/02` | Complete |
+| WP6 | WP5-B | `3e2856a` | `docs/03` | Complete |
+| WP7 | WP6 | `9bcec6d` | `docs/04` | Complete |
+| WP8 | the same | `db7aaf7` | `docs/05` | Complete |
+| WP9 | the same | `69a5083` | `docs/06` | Complete |
+| WP10 | the same | `beaa13c` | `docs/07` | Complete |
+| WP11 | the same | `4e0f069` | `docs/08` | Complete |
+| WP12 | the same | this commit | `docs/09` | Complete |
+
+The other commits on the branch are `0642b0b` (the initial commit), `b2b13ff`
+(the operator command `users create`), `54e0240` (the console shell), `12b5617`,
+`17c7fe3`, and `86689cb` (fixes), `781073c` (the record of the WP5-B isolated
+end-to-end test), and the merges `a572534`, `2c5baaf`, `ee857b1`, `3cb1ef2`,
+`9402cb5`, `e71043d`, and `8325ca4`.
+
+### 2.2 Documentation deliverables of §5.10
+
+| Deliverable | Path | State |
+|---|---|---|
+| README (setup and run) | `README.md` | Written at WP12 |
+| Architecture | `docs/architecture.md` | Written at WP12 |
+| Security (threat model and controls) | `docs/security.md` | Written at WP12 as a summary that refers to `docs/08` (D10(b)) |
+| Rule catalog | `docs/rules.md` | Written at WP12; 40 rules, generated from the catalog |
+| API | `docs/api.md` | Written at WP12; 46 routes, generated from the application |
+| Runbook (operations and backups) | `docs/runbook.md` | Written at WP12 |
+| Environment template | `.env.example` | Existed; WP12 added `DB_ECHO` and `TRUSTED_PROXY` as commented lines |
+| Completion report | `docs/completion-report.md` | This document |
+
+### 2.3 What WP12 changed
+
+Added: `docs/09-wp12-documentation-runbook-and-acceptance.md`,
+`docs/architecture.md`, `docs/security.md`, `docs/rules.md`, `docs/api.md`,
+`docs/runbook.md`, and `docs/completion-report.md`.
+
+Changed: `README.md` (its one line was replaced), `docs/01` (Section 8 only),
+and `.env.example` (two commented lines).
+
+Not touched: everything under `backend/app`, `backend/migrations`,
+`backend/tests`, `frontend/src`, `frontend/package.json`,
+`frontend/package-lock.json`, and `.github/workflows/ci.yml`. No route, schema,
+migration, dependency, or behaviour changed (D3(d), D4(a), D5(a)).
+
+## 3. Acceptance gates
+
+### 3.1 How the gates were run
+
+One command, from `backend/`, with the 33 files of the WP11 gate command
+(`docs/08` §8.5):
+
+```
+./.venv/bin/pytest -q \
+  tests/auth/test_email_outbox.py \
+  tests/reports/test_report_storage.py \
+  tests/assets/test_cross_tenant.py tests/dashboard/test_cross_tenant.py tests/findings/test_cross_tenant.py \
+  tests/organizations/test_cross_tenant.py tests/reports/test_report_cross_tenant.py tests/scans/test_cross_tenant.py \
+  tests/security/test_cross_tenant_completeness.py tests/security/test_route_inventory.py \
+  tests/auth/test_permissions_dependency.py tests/core/test_permissions.py tests/assets/test_asset_permissions.py \
+  tests/dashboard/test_dashboard_permissions.py tests/findings/test_finding_permissions.py \
+  tests/organizations/test_organization_permissions.py tests/reports/test_report_permissions.py \
+  tests/scans/test_scan_permissions.py \
+  tests/scanner/test_dns_resolution.py tests/scanner/test_ip_pinning.py tests/scanner/test_tls_hostname.py \
+  tests/scanner/test_response_limits.py tests/scanner/test_address_policy.py \
+  tests/scanner/test_redirect_validation.py tests/scanner/test_scope_enforcement.py \
+  tests/scanner/test_https_group.py tests/scanner/test_runner.py \
+  tests/assets/test_probes.py tests/scans/test_scan_api.py tests/scans/test_scan_scope.py \
+  tests/scanner/test_rules_catalog.py \
+  tests/audit/test_audit_retention.py \
+  tests/verification/test_challenge_lifecycle.py
+```
+
+Run on 2026-12-12 from 18:34:55 to 18:36:00 UTC. Output: `800 passed, 2 warnings
+in 64.30s (0:01:04)`, exit status 0. The tests used the local services: a
+`pgserver` PostgreSQL 16.2 and a `redislite` Redis 6.2.14 in a temporary
+directory, because `CYBERSHIELD_TEST_ADMIN_URL` and `CYBERSHIELD_TEST_REDIS_URL`
+were not set.
+
+A pytest plugin outside the repository recorded one result per executed test.
+It was loaded with `-p record_plugin` and wrote
+`/tmp/wp12-scratch/gate_results.json`. The 800 records are 800 `passed`: no
+failed, skipped, or errored test. The two
+warnings are a Starlette deprecation warning about `httpx` with
+`starlette.testclient`, and a `platformdirs` warning that `XDG_RUNTIME_DIR` is
+not set.
+
+### 3.2 Gate to file mapping
+
+| Gate (§5.8) | File named in §5.8 | Files executed |
+|---|---|---|
+| Email outbox and token safety | `tests/auth/test_email_outbox.py` | the same file |
+| PDF report storage | `tests/reports/test_report_storage.py` | the same file |
+| Tenant authorization | the cross-tenant suite, the permission tests | 16 files (Gate 3) |
+| Scanner security | `test_dns_resolution.py`, `test_ip_pinning.py`, `test_tls_hostname.py`, `test_response_limits.py`, the address corpus | the same four files and `test_address_policy.py` |
+| Scope enforcement | `test_redirects.py`, `test_scope_enforcement.py` | `test_redirect_validation.py` (the roadmap's `test_redirects.py`), `test_scope_enforcement.py`, `test_https_group.py`, `test_runner.py`, `tests/assets/test_probes.py`, `tests/scans/test_scan_api.py`, `tests/scans/test_scan_scope.py` |
+| Severity rules and evidence wording | `test_rule_catalog.py` | `test_rules_catalog.py` |
+| Audit retention and the append-only log | `tests/audit/test_audit_retention.py` | the same file |
+| Ownership verification | `tests/verification/test_challenge_lifecycle.py` | the same file |
+
+The two file names the roadmap uses and the repository does not are
+`test_redirects.py` and `test_rule_catalog.py` (WP11 decision D1; `docs/09`, G5).
+
+### 3.3 Results by gate
+
+Each gate lists its files with the number of tests that were executed and their
+results, then every test function that ran. A function followed by `× n` is
+parametrized and ran `n` times; each of those `n` cases is one of the executed
+tests counted in the table.
+
+#### Gate 1 — Email outbox and token safety
+
+**18 tests, 18 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 0.8 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/auth/test_email_outbox.py` | 18 | 18 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/auth/test_email_outbox.py`
+  - `test_verification_token_is_stored_only_as_a_hash`
+  - `test_links_are_built_from_the_configured_base_url_never_the_host_header`
+  - `test_verification_succeeds_once_and_is_audited`
+  - `test_expired_unknown_and_malformed_tokens_are_refused_the_same_way`
+  - `test_issuing_a_new_token_invalidates_the_previous_one`
+  - `test_the_response_is_the_same_for_every_address` × 2
+  - `test_a_delivery_failure_never_changes_the_answer`
+  - `test_no_token_appears_in_any_log_record_or_response`
+  - `test_a_log_record_that_does_contain_a_link_is_redacted`
+  - `test_outbox_writes_one_private_file_per_message`
+  - `test_outbox_repairs_the_permissions_of_an_existing_directory`
+  - `test_outbox_latest_is_the_newest_file`
+  - `test_production_refuses_the_outbox`
+  - `test_smtp_mailer_sends_over_starttls_without_logging_the_body`
+  - `test_cli_outbox_latest_prints_the_newest_link`
+  - `test_cli_outbox_latest_is_refused_in_production`
+  - `test_an_unverified_account_can_sign_in_but_the_flag_is_visible`
+
+#### Gate 2 — PDF report storage
+
+**48 tests, 48 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 2.1 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/reports/test_report_storage.py` | 48 | 48 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/reports/test_report_storage.py`
+  - `test_a_key_is_two_canonical_uuids_and_a_pdf_suffix`
+  - `test_no_key_outside_the_pattern_is_accepted` × 21
+  - `test_a_key_that_is_not_a_string_is_refused`
+  - `test_a_symlinked_directory_cannot_lead_out_of_the_root`
+  - `test_a_stored_file_is_private_and_round_trips`
+  - `test_an_existing_directory_is_turned_private_again`
+  - `test_a_second_put_replaces_the_file_atomically`
+  - `test_a_failed_write_leaves_the_earlier_file_and_no_temporary_file`
+  - `test_a_put_survives_a_directory_that_disappears_underneath_it`
+  - `test_a_put_fails_when_no_temporary_file_can_be_created`
+  - `test_get_and_delete_of_a_missing_file`
+  - `test_get_refuses_a_directory_that_was_put_in_the_files_place`
+  - `test_delete_removes_the_file_and_the_empty_organization_directory`
+  - `test_delete_keeps_a_directory_that_holds_a_temporary_file`
+  - `test_the_configured_directory_is_outside_every_web_root_and_is_not_tracked`
+  - `test_the_built_storage_is_the_local_one_in_the_configured_directory`
+  - `test_the_purge_removes_report_files_before_the_rows`
+  - `test_the_purge_stops_when_a_report_file_cannot_be_removed`
+  - `test_deleting_an_asset_removes_its_report_rows_and_their_files`
+  - `test_deleting_an_asset_leaves_the_reports_of_the_organizations_other_assets_alone`
+  - `test_deleting_an_asset_leaves_another_organization_alone`
+  - `test_the_deletion_names_the_organization_as_well_as_the_asset`
+  - `test_row_level_security_hides_another_organizations_reports_from_the_deletion`
+  - `test_a_report_whose_generation_has_not_ended_is_deleted_and_its_worker_writes_nothing`
+  - `test_the_deletion_waits_for_a_worker_that_is_storing_the_file`
+  - `test_the_asset_is_kept_when_a_report_file_cannot_be_removed`
+  - `test_deleting_an_asset_needs_the_permission_and_keeps_the_reports`
+  - `test_the_purge_still_removes_what_is_left_after_an_asset_was_deleted`
+
+#### Gate 3 — Tenant authorization
+
+**216 tests, 216 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 24.5 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/assets/test_cross_tenant.py` | 10 | 10 | 0 | 0 | 0 |
+| `tests/dashboard/test_cross_tenant.py` | 6 | 6 | 0 | 0 | 0 |
+| `tests/findings/test_cross_tenant.py` | 8 | 8 | 0 | 0 | 0 |
+| `tests/organizations/test_cross_tenant.py` | 3 | 3 | 0 | 0 | 0 |
+| `tests/reports/test_report_cross_tenant.py` | 7 | 7 | 0 | 0 | 0 |
+| `tests/scans/test_cross_tenant.py` | 8 | 8 | 0 | 0 | 0 |
+| `tests/security/test_cross_tenant_completeness.py` | 5 | 5 | 0 | 0 | 0 |
+| `tests/security/test_route_inventory.py` | 3 | 3 | 0 | 0 | 0 |
+| `tests/auth/test_permissions_dependency.py` | 115 | 115 | 0 | 0 | 0 |
+| `tests/core/test_permissions.py` | 7 | 7 | 0 | 0 | 0 |
+| `tests/assets/test_asset_permissions.py` | 7 | 7 | 0 | 0 | 0 |
+| `tests/dashboard/test_dashboard_permissions.py` | 8 | 8 | 0 | 0 | 0 |
+| `tests/findings/test_finding_permissions.py` | 7 | 7 | 0 | 0 | 0 |
+| `tests/organizations/test_organization_permissions.py` | 7 | 7 | 0 | 0 | 0 |
+| `tests/reports/test_report_permissions.py` | 9 | 9 | 0 | 0 | 0 |
+| `tests/scans/test_scan_permissions.py` | 6 | 6 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/assets/test_cross_tenant.py`
+  - `test_every_asset_endpoint_hides_another_organizations_asset` × 4
+  - `test_listing_returns_only_the_callers_assets`
+  - `test_a_challenge_id_from_another_organization_is_not_found`
+  - `test_the_same_hostname_is_two_assets_in_two_organizations`
+  - `test_row_level_security_hides_the_other_organizations_rows`
+  - `test_no_asset_route_takes_an_organization_id`
+  - `test_a_user_removed_from_the_organization_loses_the_assets`
+- `tests/dashboard/test_cross_tenant.py`
+  - `test_every_dashboard_endpoint_hides_another_organizations_data` × 4
+  - `test_row_level_security_hides_the_other_organizations_rows_from_the_application_role`
+  - `test_no_dashboard_route_takes_an_organization_id_or_a_resource_id`
+- `tests/findings/test_cross_tenant.py`
+  - `test_every_findings_endpoint_hides_another_organizations_data` × 4
+  - `test_the_listing_and_the_summary_show_only_the_callers_organization`
+  - `test_a_finding_of_another_organizations_deleted_asset_is_not_found`
+  - `test_row_level_security_hides_the_other_organizations_rows_from_the_application_role`
+  - `test_no_findings_route_takes_an_organization_id`
+- `tests/organizations/test_cross_tenant.py`
+  - `test_every_organization_endpoint_returns_only_the_callers_organization`
+  - `test_no_organization_route_takes_an_organization_id`
+  - `test_row_level_security_hides_the_other_organization`
+- `tests/reports/test_report_cross_tenant.py`
+  - `test_no_report_of_another_organization_is_ever_returned` × 4
+  - `test_row_level_security_hides_the_other_organizations_reports_from_the_application_role`
+  - `test_the_worker_role_sees_one_organization_only`
+  - `test_no_report_route_takes_an_organization_id`
+- `tests/scans/test_cross_tenant.py`
+  - `test_every_scan_endpoint_hides_another_organizations_scan` × 4
+  - `test_listing_returns_only_the_callers_scans`
+  - `test_row_level_security_hides_the_other_organizations_rows_from_the_application_role`
+  - `test_the_stale_scan_lookup_returns_identifiers_across_organizations_and_nothing_else`
+  - `test_no_scan_route_takes_an_organization_id`
+- `tests/security/test_cross_tenant_completeness.py`
+  - `test_a_scan_cannot_be_created_for_another_organizations_asset` × 4
+  - `test_every_organization_scoped_route_has_a_cross_tenant_case`
+- `tests/security/test_route_inventory.py`
+  - `test_every_api_route_is_public_or_declares_exactly_one_action`
+  - `test_the_openapi_document_states_the_minimum_role_of_every_protected_route`
+  - `test_no_api_route_adds_changes_or_removes_a_member`
+- `tests/auth/test_permissions_dependency.py`
+  - `test_every_action_is_allowed_exactly_for_the_roles_the_matrix_names` × 108
+  - `test_an_action_removed_from_the_matrix_is_denied_for_every_role`
+  - `test_protected_refuses_to_define_a_route_for_an_action_outside_the_matrix`
+  - `test_protected_declares_the_action_and_documents_the_minimum_role`
+  - `test_a_route_without_the_dependency_declares_no_action`
+  - `test_require_returns_a_dependency_carrying_the_action`
+  - `test_csrf_flag_adds_the_csrf_dependency`
+  - `test_a_safe_method_is_not_checked_for_csrf`
+- `tests/core/test_permissions.py`
+  - `test_every_action_has_a_minimum_role`
+  - `test_roles_are_ordered`
+  - `test_permissions_are_cumulative`
+  - `test_expected_minimum_roles`
+  - `test_allows_matches_the_matrix`
+  - `test_an_action_outside_the_matrix_is_denied_for_every_role`
+  - `test_public_routes_are_the_documented_nine`
+- `tests/assets/test_asset_permissions.py`
+  - `test_every_asset_endpoint_follows_the_matrix` × 4
+  - `test_a_denied_update_or_delete_leaves_the_asset_unchanged` × 2
+  - `test_a_viewer_cannot_issue_a_challenge_or_verify`
+- `tests/dashboard/test_dashboard_permissions.py`
+  - `test_the_minimum_role_of_the_dashboard_is_the_viewer`
+  - `test_every_dashboard_endpoint_follows_the_matrix` × 4
+  - `test_a_viewer_reads_every_dashboard_endpoint`
+  - `test_an_unauthenticated_caller_is_refused_everywhere`
+  - `test_every_route_declares_its_action_and_no_dashboard_route_requires_csrf`
+- `tests/findings/test_finding_permissions.py`
+  - `test_every_findings_endpoint_follows_the_matrix` × 4
+  - `test_a_viewer_reads_everything_but_cannot_triage`
+  - `test_an_unauthenticated_caller_is_refused_everywhere`
+  - `test_every_route_declares_its_action_and_the_triage_route_requires_csrf`
+- `tests/organizations/test_organization_permissions.py`
+  - `test_every_organization_endpoint_follows_the_matrix` × 4
+  - `test_a_denied_update_leaves_the_organization_unchanged` × 3
+- `tests/reports/test_report_permissions.py`
+  - `test_the_minimum_roles_are_the_viewer_and_the_analyst`
+  - `test_every_report_route_follows_the_matrix` × 4
+  - `test_a_viewer_lists_reads_and_downloads_but_cannot_request`
+  - `test_an_analyst_requests_a_report_and_everyone_can_download_it`
+  - `test_an_unauthenticated_caller_is_refused_everywhere`
+  - `test_every_route_declares_its_action_and_only_the_request_requires_csrf`
+- `tests/scans/test_scan_permissions.py`
+  - `test_every_scan_endpoint_follows_the_matrix` × 4
+  - `test_a_viewer_reads_scans_but_cannot_start_or_cancel_one`
+  - `test_an_unauthenticated_caller_is_refused_everywhere`
+
+#### Gate 4 — Scanner security
+
+**199 tests, 199 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 1.2 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/scanner/test_dns_resolution.py` | 18 | 18 | 0 | 0 | 0 |
+| `tests/scanner/test_ip_pinning.py` | 26 | 26 | 0 | 0 | 0 |
+| `tests/scanner/test_tls_hostname.py` | 8 | 8 | 0 | 0 | 0 |
+| `tests/scanner/test_response_limits.py` | 25 | 25 | 0 | 0 | 0 |
+| `tests/scanner/test_address_policy.py` | 122 | 122 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/scanner/test_dns_resolution.py`
+  - `test_every_a_and_aaaa_record_is_returned`
+  - `test_a_name_with_only_ipv4_addresses_is_complete`
+  - `test_a_partial_answer_is_never_returned`
+  - `test_a_name_that_does_not_exist_is_nxdomain`
+  - `test_a_name_without_addresses_is_no_answer`
+  - `test_a_resolver_failure_is_reported_as_such` × 2
+  - `test_a_missing_resolver_configuration_is_a_resolver_error`
+  - `test_records_of_a_name_or_type_that_does_not_exist_are_an_empty_list`
+  - `test_a_txt_value_split_across_strings_is_joined`
+  - `test_caa_dnskey_and_soa_records_are_formatted`
+  - `test_a_record_lookup_timeout_is_reported`
+  - `test_every_lookup_is_counted`
+  - `test_addresses_are_resolved_once_per_hostname`
+  - `test_a_cached_answer_is_a_copy`
+  - `test_record_lookups_are_not_cached`
+  - `test_every_lookup_is_counted_against_the_budget`
+  - `test_the_budget_stops_further_lookups`
+- `tests/scanner/test_ip_pinning.py`
+  - `test_the_socket_goes_to_the_validated_address_while_the_request_carries_the_hostname`
+  - `test_dns_rebinding_cannot_move_the_connection`
+  - `test_every_fetch_revalidates_the_answer`
+  - `test_a_private_answer_is_never_connected_to` × 7
+  - `test_one_private_answer_among_public_ones_denies_the_host`
+  - `test_a_metadata_hostname_is_never_connected_to`
+  - `test_a_name_that_does_not_resolve_is_never_connected_to`
+  - `test_proxy_environment_variables_are_ignored`
+  - `test_no_cookie_is_stored_or_sent`
+  - `test_only_a_plain_get_without_credentials_is_sent`
+  - `test_the_first_url_must_be_inside_the_approved_scope`
+  - `test_a_non_default_port_is_refused`
+  - `test_a_url_that_is_not_a_public_hostname_is_refused` × 4
+  - `test_the_request_budget_is_counted_per_hostname`
+  - `test_the_default_client_trusts_only_the_system_store`
+  - `test_the_production_connect_opens_a_tcp_connection_to_the_given_address`
+  - `test_a_tls_server_that_is_not_the_default_fixture_is_also_reachable`
+- `tests/scanner/test_tls_hostname.py`
+  - `test_a_valid_certificate_for_the_hostname_is_accepted`
+  - `test_a_certificate_for_another_name_is_a_hostname_mismatch`
+  - `test_an_expired_certificate_is_refused`
+  - `test_a_self_signed_certificate_is_refused`
+  - `test_a_certificate_from_an_unknown_authority_is_refused`
+  - `test_an_ip_only_subject_alternative_name_does_not_match_a_hostname`
+  - `test_a_wildcard_matches_one_label_only`
+  - `test_the_server_observes_the_hostname_as_sni_on_every_handshake`
+- `tests/scanner/test_response_limits.py`
+  - `test_a_body_at_the_cap_is_kept_whole`
+  - `test_a_body_over_the_cap_is_truncated`
+  - `test_the_default_cap_is_256_kib`
+  - `test_a_chunked_body_is_capped`
+  - `test_a_body_without_a_content_length_is_capped`
+  - `test_a_gzip_body_is_decoded_and_capped_after_decompression`
+  - `test_a_small_gzip_body_is_decoded_whole`
+  - `test_an_encoding_the_scanner_does_not_decode_leaves_the_body_unavailable`
+  - `test_a_header_block_over_the_cap_is_refused`
+  - `test_a_header_block_under_the_cap_is_accepted`
+  - `test_the_header_cap_is_configurable`
+  - `test_five_redirects_are_followed`
+  - `test_a_sixth_redirect_is_refused`
+  - `test_a_response_that_never_arrives_hits_the_fetch_deadline`
+  - `test_a_slow_body_hits_the_read_timeout`
+  - `test_a_slow_connection_hits_the_connect_timeout`
+  - `test_an_expired_deadline_stops_the_fetch_before_connecting`
+  - `test_a_body_that_arrives_after_the_fetch_deadline_is_abandoned`
+  - `test_a_transport_tls_error_is_reported_as_such`
+  - `test_a_refused_connection_is_reported_as_such`
+  - `test_a_response_that_is_not_http_is_a_protocol_error`
+  - `test_decode_body_returns_an_unencoded_body_unchanged`
+  - `test_decode_body_handles_gzip_and_both_deflate_forms`
+  - `test_decode_body_caps_the_decoded_size`
+  - `test_decode_body_reports_an_encoding_or_a_stream_it_cannot_decode`
+- `tests/scanner/test_address_policy.py`
+  - `test_public_addresses_are_allowed` × 12
+  - `test_non_public_addresses_are_denied` × 42
+  - `test_an_unreadable_address_is_denied` × 6
+  - `test_loopback_is_allowed_only_by_the_test_policy`
+  - `test_metadata_hostnames_are_denied` × 6
+  - `test_metadata_hostnames_are_denied_in_any_case` × 3
+  - `test_one_denied_address_denies_the_whole_hostname`
+  - `test_a_hostname_without_addresses_is_denied`
+  - `test_the_address_to_connect_to_is_an_ipv4_address_when_there_is_one`
+  - `test_the_production_policy_has_no_switch_for_private_ranges`
+  - `test_a_hostname_is_lower_cased_and_idna_encoded`
+  - `test_a_name_that_is_not_a_hostname_is_refused` × 21
+  - `test_a_label_that_fails_the_second_validation_is_refused`
+  - `test_an_ip_literal_is_refused_as_such`
+  - `test_a_url_is_normalized`
+  - `test_a_non_default_port_is_kept_in_the_authority`
+  - `test_a_url_outside_the_policy_is_refused` × 22
+
+#### Gate 5 — Scope enforcement
+
+**240 tests, 240 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 6.6 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/scanner/test_redirect_validation.py` | 37 | 37 | 0 | 0 | 0 |
+| `tests/scanner/test_scope_enforcement.py` | 4 | 4 | 0 | 0 | 0 |
+| `tests/scanner/test_https_group.py` | 20 | 20 | 0 | 0 | 0 |
+| `tests/scanner/test_runner.py` | 35 | 35 | 0 | 0 | 0 |
+| `tests/assets/test_probes.py` | 114 | 114 | 0 | 0 | 0 |
+| `tests/scans/test_scan_api.py` | 19 | 19 | 0 | 0 | 0 |
+| `tests/scans/test_scan_scope.py` | 11 | 11 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/scanner/test_redirect_validation.py`
+  - `test_a_same_host_redirect_is_followed`
+  - `test_a_relative_location_is_resolved_against_the_current_url`
+  - `test_a_cross_host_redirect_to_a_listed_hostname_is_followed`
+  - `test_a_cross_host_redirect_to_an_unlisted_hostname_is_refused`
+  - `test_a_same_organization_is_never_a_reason_to_follow`
+  - `test_an_https_to_http_downgrade_is_refused`
+  - `test_an_http_to_https_upgrade_is_followed`
+  - `test_an_http_to_http_redirect_is_followed`
+  - `test_a_non_default_port_is_refused` × 4
+  - `test_a_default_port_written_out_is_followed`
+  - `test_a_non_http_scheme_is_refused`
+  - `test_an_ip_literal_target_is_refused`
+  - `test_credentials_in_a_location_are_refused`
+  - `test_a_loop_is_not_followed`
+  - `test_a_missing_location_is_not_followed` × 3
+  - `test_a_malformed_location_is_not_followed` × 5
+  - `test_a_secret_in_a_refused_location_is_not_returned`
+  - `test_every_redirect_status_is_recognised`
+  - `test_a_same_host_redirect_is_followed_and_recorded`
+  - `test_a_redirect_to_a_listed_hostname_is_followed_with_the_new_host_header`
+  - `test_a_redirect_to_an_unlisted_hostname_is_not_requested`
+  - `test_a_redirect_to_a_private_address_is_not_requested`
+  - `test_a_redirect_to_a_metadata_address_is_not_requested`
+  - `test_a_redirect_to_a_non_default_port_is_not_requested`
+  - `test_an_https_to_http_downgrade_is_not_requested`
+  - `test_a_redirect_loop_stops`
+  - `test_redirects_can_be_disabled`
+  - `test_the_redirect_cap_is_configurable`
+- `tests/scanner/test_scope_enforcement.py`
+  - `test_a_verified_asset_that_was_not_listed_is_not_followed`
+  - `test_a_redirect_to_a_listed_hostname_is_followed`
+  - `test_an_assessment_is_refused_after_the_target_changed_until_it_is_verified_again` × 2
+- `tests/scanner/test_https_group.py`
+  - `test_tls_001_fires_when_port_443_refuses_the_connection`
+  - `test_tls_001_fires_when_the_handshake_times_out`
+  - `test_tls_001_fires_when_port_443_answers_in_clear_text`
+  - `test_tls_001_is_silent_when_https_works`
+  - `test_http_001_fires_when_port_80_serves_content`
+  - `test_http_001_fires_when_port_80_redirects_to_another_clear_text_url`
+  - `test_http_001_fires_when_port_80_redirects_to_itself`
+  - `test_http_001_is_silent_when_port_80_redirects_to_https`
+  - `test_http_001_is_silent_when_nothing_listens_on_port_80`
+  - `test_http_001_is_not_assessed_when_port_80_redirects_out_of_scope`
+  - `test_http_001_is_not_assessed_when_port_80_redirects_to_a_non_default_port`
+  - `test_http_001_is_not_assessed_when_port_80_times_out`
+  - `test_http_001_is_suppressed_when_https_is_unavailable`
+  - `test_http_002_fires_when_the_https_landing_page_redirects_to_http`
+  - `test_http_002_fires_after_a_same_host_https_redirect_that_downgrades`
+  - `test_http_002_is_silent_for_a_same_host_https_redirect`
+  - `test_http_002_is_silent_for_a_cross_host_redirect_to_a_listed_hostname`
+  - `test_a_redirect_to_an_unlisted_hostname_is_recorded_and_not_followed`
+  - `test_a_landing_page_that_cannot_be_fetched_produces_no_finding`
+  - `test_the_group_uses_two_of_the_four_fetch_chains_of_a_hostname`
+- `tests/scanner/test_runner.py`
+  - `test_a_complete_assessment_of_two_hostnames`
+  - `test_the_request_budget_is_four_chains_per_hostname`
+  - `test_every_connection_is_one_request_or_one_handshake`
+  - `test_a_smaller_request_budget_leaves_the_last_fetch_not_assessed`
+  - `test_the_progress_sink_receives_every_job_in_order`
+  - `test_the_progress_sink_is_told_when_each_group_starts`
+  - `test_a_group_that_does_not_run_is_never_reported_as_started`
+  - `test_a_sink_without_a_started_method_still_receives_every_result`
+  - `test_the_scope_may_be_written_in_another_case`
+  - `test_a_target_or_scope_that_is_not_exactly_the_approved_list_is_refused` × 11
+  - `test_the_hostname_limit_is_the_configured_constant`
+  - `test_a_redirect_to_an_unlisted_hostname_is_not_followed`
+  - `test_a_hostname_that_does_not_resolve_is_not_assessed`
+  - `test_a_private_address_stops_the_assessment_before_any_connection`
+  - `test_a_loopback_answer_is_refused_by_the_production_policy`
+  - `test_the_tls_handshake_budget_fails_only_the_tls_group`
+  - `test_the_dns_query_budget_leaves_the_dns_group_not_assessed`
+  - `test_a_group_that_fails_does_not_stop_the_others`
+  - `test_cancellation_before_the_start_skips_every_group`
+  - `test_cancellation_between_groups_skips_the_rest`
+  - `test_cancellation_before_the_second_hostname_leaves_the_first_result_unused`
+  - `test_an_expired_deadline_skips_every_group`
+  - `test_a_deadline_that_passes_mid_host_truncates_the_assessment`
+  - `test_the_deadline_is_the_budget_for_the_first_host_plus_the_extra_host_allowance`
+  - `test_the_result_records_when_the_assessment_ran`
+- `tests/assets/test_probes.py`
+  - `test_the_probe_targets_are_fixed`
+  - `test_the_probe_targets_use_the_normalized_hostname`
+  - `test_the_system_resolver_queries_only_the_txt_record_of_the_given_name`
+  - `test_the_system_resolver_joins_a_value_split_across_strings`
+  - `test_the_system_resolver_reports_an_empty_answer_without_an_error`
+  - `test_the_system_resolver_reports_failures_as_reasons` × 4
+  - `test_the_system_resolver_uses_its_timeout`
+  - `test_public_addresses_are_allowed` × 12
+  - `test_non_public_addresses_are_denied` × 39
+  - `test_resolve_addresses_asks_for_the_https_port`
+  - `test_the_file_fetch_sends_one_plain_get_to_the_exact_url`
+  - `test_the_file_fetch_refuses_a_url_that_is_not_https_on_443` × 9
+  - `test_the_file_fetch_allows_the_default_https_port_spelled_out`
+  - `test_the_file_fetch_refuses_a_non_public_destination` × 7
+  - `test_the_file_fetch_refuses_an_ip_literal` × 2
+  - `test_the_file_fetch_reports_a_name_that_cannot_be_resolved`
+  - `test_the_file_fetch_does_not_follow_a_redirect_and_fails_on_any_other_status` × 13
+  - `test_the_file_fetch_accepts_a_body_at_the_limit`
+  - `test_the_file_fetch_refuses_a_body_over_the_limit`
+  - `test_the_file_fetch_decodes_a_body_that_is_not_utf8`
+  - `test_the_file_fetch_decodes_a_gzip_body_and_caps_the_decoded_size`
+  - `test_the_file_fetch_reports_transport_failures_as_reasons` × 4
+  - `test_the_file_fetch_reports_a_certificate_that_is_not_trusted`
+  - `test_the_file_fetch_reports_a_response_that_is_not_http` × 2
+  - `test_the_file_fetch_connects_only_to_the_validated_address`
+  - `test_the_file_fetch_ignores_proxy_environment_variables`
+  - `test_every_fetch_error_is_a_documented_reason`
+  - `test_the_default_probes_are_the_system_implementations`
+  - `test_the_default_file_fetcher_resolves_with_the_system_resolver`
+  - `test_the_default_resolver_uses_the_dns_timeout`
+  - `test_any_object_with_the_method_satisfies_the_resolver_protocol`
+- `tests/scans/test_scan_api.py`
+  - `test_starting_a_scan_queues_it_with_its_scope_and_its_planned_jobs`
+  - `test_reading_a_scan_returns_its_scope_and_the_progress_of_every_check_group`
+  - `test_a_scan_covers_the_primary_asset_and_up_to_three_more`
+  - `test_more_than_three_additional_assets_is_refused`
+  - `test_a_repeated_asset_is_refused` × 2
+  - `test_an_additional_asset_of_another_type_is_refused`
+  - `test_an_unverified_asset_is_refused`
+  - `test_an_unknown_or_deleted_asset_is_not_found`
+  - `test_a_hostname_that_an_active_scan_holds_is_refused`
+  - `test_an_unverified_email_address_cannot_start_a_scan`
+  - `test_starting_a_scan_requires_the_csrf_header_and_a_known_body`
+  - `test_starting_scans_is_rate_limited_per_organization`
+  - `test_a_broker_outage_fails_the_scan_and_reports_the_queue_unavailable`
+  - `test_listing_scans_is_paginated_filtered_and_newest_first`
+  - `test_an_assets_scans_are_every_scan_whose_scope_contains_it`
+  - `test_a_scan_that_does_not_exist_is_not_found`
+  - `test_only_one_of_two_simultaneous_requests_for_a_hostname_wins`
+  - `test_two_simultaneous_overlapping_scopes_in_opposite_order_cannot_deadlock`
+- `tests/scans/test_scan_scope.py`
+  - `test_the_scope_names_exactly_the_assets_that_were_approved`
+  - `test_two_active_scans_cannot_hold_the_same_hostname`
+  - `test_a_released_hostname_can_be_held_by_another_scan`
+  - `test_the_same_hostname_may_be_assessed_in_two_organizations`
+  - `test_a_queued_scan_cancelled_through_the_api_releases_its_hostnames`
+  - `test_a_scan_cancelled_by_the_deletion_of_its_organization_releases_its_hostnames`
+  - `test_the_worker_may_release_a_hostname_but_never_add_one`
+  - `test_the_worker_may_never_delete_anything`
+  - `test_the_worker_sees_only_the_organization_of_its_transaction`
+  - `test_the_worker_may_never_read_users`
+  - `test_the_worker_notifies_the_requesting_user_without_reading_users`
+
+#### Gate 6 — Severity rules and evidence wording
+
+**10 tests, 10 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 0.0 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/scanner/test_rules_catalog.py` | 10 | 10 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/scanner/test_rules_catalog.py`
+  - `test_the_catalog_has_forty_rules_with_unique_ids`
+  - `test_every_rule_belongs_to_exactly_one_check_group`
+  - `test_every_rule_has_complete_texts`
+  - `test_the_catalog_version_is_recorded`
+  - `test_the_severity_legend_explains_every_severity`
+  - `test_the_spf_and_dmarc_texts_match_the_apex_only_lookup`
+  - `test_the_cookie_rules_are_informational`
+  - `test_a_finding_carries_a_rule_id_and_evidence_and_no_text`
+  - `test_a_check_cannot_emit_a_rule_that_is_not_in_the_catalog`
+  - `test_every_rule_has_a_test_where_it_fires_and_a_test_where_it_stays_silent`
+
+#### Gate 7 — Audit retention and the append-only log
+
+**13 tests, 13 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 0.1 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/audit/test_audit_retention.py` | 13 | 13 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/audit/test_audit_retention.py`
+  - `test_audit_triggers_exist`
+  - `test_purge_function_is_security_definer_owned_by_the_purger`
+  - `test_application_role_may_append_but_never_change_audit_rows`
+  - `test_retention_purge_removes_only_rows_older_than_the_cutoff`
+  - `test_purge_is_audited_in_the_same_transaction`
+  - `test_purger_identity_cannot_delete_a_row_inside_the_retention_period`
+  - `test_purge_rejects_batch_limits_outside_the_hard_maximum`
+  - `test_application_role_cannot_bypass_the_audit_log`
+  - `test_row_triggers_refuse_changes_for_every_role_that_can_see_the_rows`
+  - `test_retention_role_has_no_direct_table_access`
+  - `test_retention_policy_is_seeded_and_read_only`
+  - `test_organization_deletion_keeps_every_audit_row`
+  - `test_audit_rows_are_tenant_scoped_for_the_application_role`
+
+#### Gate 8 — Ownership verification
+
+**56 tests, 56 passed, 0 failed, 0 skipped, 0 errors.** The recorded test durations sum to 5.5 s.
+
+| File | Tests | Passed | Failed | Skipped | Errors |
+|---|---:|---:|---:|---:|---:|
+| `tests/verification/test_challenge_lifecycle.py` | 56 | 56 | 0 | 0 | 0 |
+
+Executed tests:
+
+- `tests/verification/test_challenge_lifecycle.py`
+  - `test_issue_returns_the_exact_record_name_and_value`
+  - `test_issue_returns_the_exact_file_url_and_value`
+  - `test_issue_uses_the_normalized_hostname`
+  - `test_issue_refuses_an_invalid_method` × 4
+  - `test_only_the_hash_is_stored_and_the_value_is_never_returned_again`
+  - `test_a_new_challenge_supersedes_the_pending_one`
+  - `test_issue_requires_the_csrf_header_and_a_session`
+  - `test_issuing_for_an_unknown_or_deleted_asset_is_not_found`
+  - `test_dns_verification_succeeds_with_the_exact_value`
+  - `test_dns_verification_ignores_surrounding_whitespace`
+  - `test_dns_verification_finds_the_value_among_other_records`
+  - `test_dns_verification_fails_when_the_record_is_missing` × 2
+  - `test_dns_verification_fails_on_a_value_that_does_not_match` × 7
+  - `test_dns_verification_fails_when_the_lookup_fails`
+  - `test_http_verification_succeeds_with_the_exact_body`
+  - `test_http_verification_fails_for_a_specific_reason` × 14
+  - `test_a_failed_attempt_does_not_consume_the_challenge`
+  - `test_the_attempt_cap_fails_the_challenge`
+  - `test_an_expired_challenge_is_refused`
+  - `test_an_expired_challenge_reads_as_expired_in_the_history`
+  - `test_a_used_challenge_is_never_accepted_again`
+  - `test_a_verified_value_cannot_verify_a_later_challenge`
+  - `test_two_concurrent_attempts_with_the_correct_value_succeed_once`
+  - `test_two_challenges_issued_at_once_leave_one_pending`
+  - `test_a_challenge_is_bound_to_its_asset`
+  - `test_a_challenge_is_bound_to_its_organization`
+  - `test_an_unknown_challenge_is_not_found_and_nothing_is_probed`
+  - `test_changing_the_target_cancels_the_challenge`
+  - `test_deleting_the_asset_cancels_the_challenge_and_hides_everything`
+  - `test_the_history_is_paginated_and_never_shows_a_value`
+  - `test_issuing_and_verifying_share_one_rate_limit`
+  - `test_only_a_verified_asset_that_is_not_deleted_is_scannable`
+  - `test_no_asset_route_starts_an_assessment`
+
+## 4. Acceptance criteria 1–15
+
+| # | Criterion (abridged) | State | Evidence | What the evidence does not cover |
+|---|---|---|---|---|
+| 1 | A new user can register, log in, and see a dashboard with honest empty states and no numbers | Met | `tests/auth/test_registration.py`, `tests/auth/test_login.py`, `tests/dashboard/test_summary_api.py` (`test_an_organization_without_data_gets_zeros_and_an_empty_activity_list`); the WP10 browser check (registration signs in; the empty list pages say what to do); the dashboard page, read at WP12 | The dashboard page has no component test and was not part of the browser check |
+| 2 | An asset cannot be assessed until ownership is verified; the challenge is issued for the exact record name or file path, is stored only as a hash, expires, is single use, and every failure has a clear reason | Met | Gate 8 (56 tests); `tests/assets/test_probes.py` (114 tests, Gate 5); `tests/scans/test_scan_api.py::test_an_unverified_asset_is_refused` (Gate 5) | The HTTP file method is tested with an injected resolver and connect function only; it was not exercised end to end (Section 9) |
+| 3 | An assessment shows progress, completes, and produces findings with evidence, severity, evidence status, remediation, and verification steps | Met | `tests/scans/`, `tests/worker/test_scan_task.py`, `tests/findings/`; the WP5-B local demonstration (`docs/03`) | No assessment of a public domain was ever run (Section 9) |
+| 4 | A repeat assessment preserves history, deduplicates findings, and marks findings that are no longer detected | Met | `tests/scans/test_persistence.py`, `tests/findings/test_scan_findings.py` | — |
+| 5 | A PDF report downloads and contains the executive summary, asset information, assessment date, findings with severity, evidence, risk explanations, and remediation | Met | `tests/reports/test_report_pdf.py`, `test_report_collector.py`, `test_reports_api.py`, `test_report_storage.py` (Gate 2, 48 tests) | The report prints the finding's description as the risk explanation, under the heading "Why this matters"; the catalog's separate rationale is not printed |
+| 6 | Every dashboard value comes from real data; charts show empty states until data exists | Met | `tests/dashboard/test_summary_api.py`, `test_trends_api.py`, `test_severity_distribution_api.py`; the dashboard page, read at WP12 | The dashboard page has no component test; its empty states were verified by reading the code |
+| 7 | Later-phase navigation items are clearly labeled and contain no dead controls | Met | `components/layout/shell.test.tsx` (the three links carry "Soon"; `/infrastructure` shows "Coming soon"), `lib/navigation.test.ts`, `components/ui/states.test.tsx`; the three pages, read at WP12 | The pages do not name the phase they belong to, although `docs/07` says they stay "Coming soon" with their phase |
+| 8 | The cross-tenant, egress security, and scanner validation suites pass, including the redirect-scope regression | Met | Gates 3, 4, and 5 (216, 199, and 240 tests) | — |
+| 9 | The role matrix tests pass for all four roles and come from the enforced matrix; every non-public route declares an action; operator role assignment is authenticated, constrained, and audited; no API route changes membership or roles | Met | `tests/core/test_permissions.py` (7), `tests/auth/test_permissions_dependency.py` (115), `tests/security/test_route_inventory.py` (3), `tests/organizations/test_members_cli.py` | — |
+| 10 | Verification and reset links work from the development outbox, and no token appears in any log | Met | Gate 1 (18 tests), including `test_no_token_appears_in_any_log_record_or_response`; the `/verify-email` and `/reset-password` pages; the WP10 browser check opened the verification link | The reset link was not opened in a browser, and the reset-password page has no component test |
+| 11 | A report can be downloaded by its own organization and returns 404 for another | Met | `tests/reports/test_report_cross_tenant.py` (7 tests, Gate 3) | — |
+| 12 | This report lists only tests that were run, with their real results | Met | Sections 3 and 5 | — |
+| 13 | A cross-host redirect is followed only when its hostname is in the assessment's approved scope; the scope is stored with the scan, is the scanner's allow-list, and does not change | Met | `tests/scanner/test_scope_enforcement.py::test_a_verified_asset_that_was_not_listed_is_not_followed` (4 tests in the file), `test_redirect_validation.py` (37), `tests/scans/test_scan_scope.py` (11), all in Gate 5 | — |
+| 14 | Deleting an organization removes its tenant data and report files and keeps every audit record; the application role cannot alter the audit log, call the purge, assume a purge role, disable the triggers, or change the policy; the retention command removes only records older than the policy period and audits itself | Partly met | `tests/organizations/test_organization_deletion.py` (`test_purge_removes_tenant_data_and_keeps_every_audit_row`); Gate 7 (13 tests) | The retention command of the third sentence does not exist. The database function it would call is implemented and tested: it removes only audit rows older than the cutoff and writes its own audit row in the same transaction (Gate 7). `python -m app.cli retention run` has no implementation (Section 6, item 3) |
+| 15 | Every acceptance gate has run and passed | Met | Section 3: 800 tests, all passed | — |
+
+## 5. Test runs
+
+### 5.1 Environment
+
+| Component | Version |
+|---|---|
+| Python | 3.11.2, with OpenSSL 3.0.20 |
+| Node.js and npm | 22.22.3 and 10.9.8 |
+| PostgreSQL (tests and development) | 16.2, through `pgserver` 0.1.4 |
+| Redis (tests and development) | 6.2.14, through `redislite` 6.2.912183 |
+| pytest and pytest-cov | 9.2.0 and 7.1.0 |
+| ruff and mypy | 0.17.6 and 2.4.1 (strict) |
+| Alembic and pip-audit | 1.20.1 and 2.10.1 |
+| Vitest, Next.js, TypeScript, ESLint | 5.1.2, 16.5.0, 5.9.3, 9.39.5 |
+
+The backend tests ran against their own PostgreSQL and Redis in a temporary
+directory. The development services, the API, the workers, and the preview were
+left running and were not written to. Three PostgreSQL server processes from
+earlier test runs, started between 11:36 and 11:45 UTC, were still alive under
+`/tmp/cybershield-test-*`; the two WP12 runs started and stopped their own.
+
+### 5.2 Commands and results
+
+All commands were run on 2026-12-12, from `backend/` unless stated.
+
+| Command | Result |
+|---|---|
+| the gate command of §3.1 | `800 passed, 2 warnings in 64.30s (0:01:04)`, exit 0 |
+| `./.venv/bin/pytest -q --cov=app --cov-report=term-missing:skip-covered` | `1820 passed, 3 warnings in 317.73s (0:05:17)`, exit 0. Coverage `TOTAL 7684 159 1576 80 97%` |
+| `./.venv/bin/ruff format --check app tools migrations tests` | `242 files already formatted`, exit 0 |
+| `./.venv/bin/ruff check app tools migrations tests` | `All checks passed!`, exit 0 |
+| `./.venv/bin/mypy` | `Success: no issues found in 119 source files`, exit 0 |
+| `./.venv/bin/alembic check` | `No new upgrade operations detected.`, exit 0 |
+| `./.venv/bin/pip-audit -r requirements.txt --strict` | `No known vulnerabilities found`, exit 0 |
+| `./.venv/bin/pip-audit -r requirements-dev.txt --strict` | `No known vulnerabilities found`, exit 0 |
+| `npm run lint` (from `frontend/`) | exit 0, no findings |
+| `npm run typecheck` (from `frontend/`) | exit 0 |
+| `npm test` (from `frontend/`) | `Test Files 34 passed (34)`, `Tests 270 passed (270)`, exit 0 |
+| `npm audit --omit=dev --audit-level=high` (from `frontend/`) | `found 0 vulnerabilities`, exit 0 |
+| `npm run build` (in a copy of `frontend/`) | exit 0; 18 static pages |
+
+The three warnings of the full suite are the two of the gate run and a
+`cryptography` deprecation warning about DSA, raised by
+`tests/scanner/test_tls_probe.py::test_a_key_type_the_scanner_does_not_know_is_reported_as_unknown`.
+
+The frontend build ran in a copy at `/tmp/wp12-scratch/frontend-build`, which
+was removed afterwards, because an in-place build replaces the `frontend/.next`
+directory that the running preview serves. After the run `frontend/.next/BUILD_ID`
+was unchanged, and the preview answered `200` on `/health/ready` through ports
+3000 and 8000.
+
+### 5.3 Document checks
+
+| Check | Result |
+|---|---|
+| Every application route is in `docs/api.md`, and the route tables name no route the application lacks | 46 of 46; the four routes named under "Deferred routes" do not exist in the application |
+| The rule sections of `docs/rules.md` are the catalog's rules, each with its title, severity, evidence status, and version | 40 of 40 |
+| Every setting is in `.env.example` | 97 of 97 (74 active keys, 23 commented); no unknown key |
+| The commands in `README.md` and `docs/runbook.md` | Every command named in either document is one of these: the `app.cli` subcommands, the three `tools/dev_services.py` commands, the `alembic` subcommands, and the npm scripts. Each was checked against the program's `--help` output or the frontend's script list. `pg_dump` and `pg_restore` are not installed here, and the `tar` commands of the backup procedure were not checked (Section 6, item 15) |
+| Every relative link in the new and changed documents resolves | The 40 internal anchors of `docs/rules.md` resolve to their headings, and the documents contain no relative markdown link. Of the 316 backticked path references, 275 resolve to a file; 31 are the shorthand `docs/01` to `docs/09`, each of which names exactly one file; 6 name the operator-created `.env`; 2 name roadmap test files the repository does not use; 2 name `docs/reference/`, which `docs/01` says was never added |
+| External links | The 61 external links (43 distinct) of `docs/rules.md` were not fetched: this environment has no outbound access to those hosts |
+| No secret pattern in the new and changed files | No private key, cloud or API token, JWT, or URL with a password was found. Every credential in `.env.example` is `CHANGE_ME`. The eight high-entropy strings are setting names, the repository path, the branch name, and a temporary directory |
+| Read-through of the documents | Five statements in `docs/rules.md` and `docs/api.md` were corrected: the sentence on paths relative to `/api/v1`, the `{id}` shorthand for path parameters (10 occurrences), the note on the bound observations list, and two notes that named the catalog's rationale as shown with a finding. Every text of the 40 rule sections equals the catalog's (title, group, description, rationale, remediation, verification steps, and references). The other statements were checked against the code; `docs/09` §8.6 lists the corrections in the other documents |
+
+### 5.4 CI
+
+One `workflow_dispatch` run of the CI workflow is dispatched on this commit
+after it is pushed. Its result is reported to the owner and is not recorded here
+(D7(a)). The last CI run recorded in the documents is WP11's: run `49003428353`
+on `4e0f069`, success, with both jobs successful.
+
+## 6. Incomplete or unverified items
+
+| # | Item | State | Reason | Record |
+|---|---|---|---|---|
+| 1 | Notifications API and the top-bar bell | Not implemented | Outside WP12's scope (D4(a)) | `docs/09` §3.4 |
+| 2 | Audit-log read API and its Settings view | Not implemented | Outside WP12's scope (D4(a)) | `docs/09` §3.4 |
+| 3 | `python -m app.cli retention run` | Not implemented | D3(d): no retention code | `docs/09` G2 |
+| 4 | Organization-deletion dialog | Not implemented | The route and the purge command exist; no page calls the route | `docs/09` G13 |
+| 5 | Demo seed | Not implemented | Optional in the roadmap | `docs/09` §3.4 |
+| 6 | Dockerfiles and a Compose file | Not written | WP11 D6 was not approved | `docs/09` §3.4 |
+| 7 | Rate limit on `POST /api/v1/auth/change-password` | Not implemented | WP11 D8 was not approved | `docs/08` §8.8 |
+| 8 | Supply chain: npm development audit in CI, dependency hashes, SHA-pinned Actions, scheduled audit, SBOM | Not implemented | WP11 D5(b)–(f) were not approved | `docs/09` §3.4 |
+| 9 | Index on `finding_events` (WP8 D15) | Not implemented | D15 was a proposal and was not approved | `docs/05` |
+| 10 | Manual acceptance on a domain the owner controls | Not run | No outbound HTTPS or public DNS in this environment | `docs/09` G4 |
+| 11 | The eight-step production-readiness test | Not run | Same | `docs/02` |
+| 12 | Playwright smoke test | Not installed, not run | Optional in the roadmap | `docs/09` G4 |
+| 13 | HTTP file verification end to end | Not run | The probe's egress policy denies loopback and has no test switch | `docs/03` |
+| 14 | Assessment of a public domain | Never run | No outbound HTTPS or public DNS | `docs/03` |
+| 15 | Backup and restore | Written, not executed | `pg_dump` and `pg_restore` are not installed here | `docs/runbook.md` §7 |
+| 16 | A production start | Not run | No production environment here | `docs/runbook.md` §3 |
+| 17 | Organization purge on real data | Not run | The command was checked with `--help` only | `docs/runbook.md` §6 |
+| 18 | `alembic downgrade` | Not exercised | The four migrations define `downgrade()` | `docs/runbook.md` §11 |
+| 19 | Reconnection after a broker restart | No backend test | Covered by `tools/feasibility/test_celery.py` and the WP5-B demonstration | `docs/09` G8 |
+| 20 | Component tests for the pages WP10 did not write | Not written | Out of WP10's scope | `docs/07` |
+| 21 | The status line at the top of `docs/01` | Stale | It still says that WP0 to WP2 are complete and WP3 onward is next. D6(a) approved the update of Section 8 only | `docs/01`, line 3 |
+| 22 | The comment on `RETENTION_DATABASE_URL` in `.env.example` | Inaccurate | It says the role is used only by `app.cli retention run`, a command that does not exist. D6(a) approved two commented lines only | `.env.example` |
+| 23 | The format of this report | Provisional | Document 3 has never been committed | `docs/09` G1 |
+| 24 | `main` | Behind | `main` contains WP0 to WP8; WP9 to WP12 are on the feature branch | `docs/09` G11 |
+| 25 | The CI result of this commit | Not in this document | The run happens after the commit | `docs/09` G10, D7(a) |
+
+## 7. Deviations from the roadmap
+
+1. **Package numbering.** The roadmap's WP5 was split into WP5-A (the scanner
+   package) and WP5-B (the worker and assessments, the roadmap's WP6); the
+   roadmap's WP7 (the findings API) is the project's WP6; there is no package
+   numbered WP7.
+2. **Frontend routes.** `/website-scans` and `/vulnerabilities` instead of
+   `/scans` and `/findings` (WP10 decision D2). The API paths are unchanged.
+3. **Gate file names.** `test_redirect_validation.py` and
+   `test_rules_catalog.py` instead of `test_redirects.py` and
+   `test_rule_catalog.py` (WP11 decision D1).
+4. **Two verification routes.** `POST /assets/{asset_id}/verify/challenge` and
+   `POST /assets/{asset_id}/verify` instead of one `POST /assets/{id}/verify`
+   (roadmap C7 permits the split).
+5. **Pinned dependency versions.** The roadmap's table lists the registry
+   releases checked on 2026-12-03 and says that exact versions are pinned at
+   implementation. The pinned versions that differ are TypeScript 5.9.3 (roadmap
+   7.0.2; `eslint-config-next` 16.5.0 accepts `>=4.8.4 <6.1.0`), ESLint 9.39.5
+   (roadmap 10.16.0), lucide-react 1.88.0 (roadmap 1.87.0), and cryptography
+   51.0.1 (roadmap 51.0.0). `@fontsource-variable/inter` replaces
+   `@fontsource/inter`. Playwright, optional in the roadmap, is not installed.
+   The roadmap's row for the frontend test tools gives two versions for three
+   packages, so no Testing Library version can be read from it; the pinned
+   packages are `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2,
+   `@testing-library/user-event` 14.6.15, and `@testing-library/jest-dom` 8.0.0.
+   Packages the table does not name are `packaging`, `email-validator`, and
+   `idna` (runtime); `pip-audit`, `pgserver`, `redislite`, and `pypdf`
+   (development); and `@fontsource-variable/jetbrains-mono`, `react-is`,
+   `jsdom`, and `vite` (frontend).
+6. **CI does more than the roadmap's sentence.** §5.8 says that CI runs the
+   frontend lint, type check, and build. The workflow also runs the frontend
+   tests and `npm audit`, and audits the backend's development requirements
+   (WP11 decision D5(a)).
+7. **Development Redis is 6.2.14**; the production target is Redis 7 (roadmap
+   F6).
+8. **The runbook has no retention cron and no backup rotation**, because the
+   retention command does not exist and the roadmap defines no rotation (D3(d),
+   D9(a)).
+
+## 8. Known limitations and residual risks
+
+- **Process-level separation only.** The worker is a separate process, not a
+  container, and there is no network-level egress enforcement. A user who
+  verifies a domain they control and points it at a third party's address can
+  make the platform send a small, fixed set of benign requests there (roadmap
+  R2).
+- **The rate limiter fails closed.** When Redis is unavailable, the limited
+  routes answer `503` instead of allowing unlimited attempts.
+- **No MFA and no invitations** (Phase 4).
+- **A scan cannot be interrupted mid-request.** Cancellation is noticed between
+  two check groups (`docs/03`).
+- **The sweep waits for a running assessment** on a single worker (`docs/03`).
+- **A retry never re-probes.** A database failure after the claim ends the scan
+  (`docs/03`).
+- **A report whose worker died stays `generating`** until the next request for
+  the same assessment; no sweep looks for it.
+- **Nothing expires.** `retention_until` is recorded and never enforced, and the
+  findings of a soft-deleted asset stay (`docs/04`).
+- **Scan findings are not a snapshot** (`docs/04`).
+- **The stored per-scan posture score does not follow triage.** The current
+  score comes from `GET /findings/summary` (`docs/04`).
+- **No full-text search** (`docs/04`).
+- **Scanner limits.** SPF and DMARC are read at the zone apex only; TLS-005 is
+  inferred from the leaf certificate; TLS-012 has no live positive test; a
+  server that presents no certificate has its certificate rules recorded as not
+  assessed (`docs/02`).
+- **`pip-audit` on the virtual environment itself** reports advisories for the
+  environment's own `pip` and `setuptools`. The two requirements files are clean
+  (`docs/02`).
+- **The cross-tenant ledger proves that a named test exists for each
+  organization-scoped route**, not what every named test asserts (`docs/08`
+  §8.8).
+- **The TLS suite asserts specific OpenSSL verification codes** (62, 10, 18, and
+  20), measured on Python 3.11.2 with OpenSSL 3.0.20 (`docs/08` §8.8).
+- **The WP11 review was a targeted review against §5.7 and the gates, not a
+  penetration test** (`docs/08` §8.8).
+- **No metrics and no tracing** (roadmap §2.5, item 11).
+
+## 9. Not run
+
+- The manual acceptance on a domain the owner controls (§5.8).
+- The eight-step production-readiness test of `docs/02`.
+- The assessment of a public domain.
+- The HTTP file verification end to end.
+- The optional Playwright smoke test.
+- A browser pass against the running preview (D2(a)).
+- A repeat of the WP5-B isolated end-to-end run (D2(a)).
+- A production start, a backup, a restore, an organization purge on real data,
+  and the retention purge.

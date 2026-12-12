@@ -885,14 +885,37 @@ These answers are final unless you change them.
 
 ## 8. Implementation status
 
-Phase 1 is in progress. The work packages of Section 7 are being implemented in order; this section records what is finished.
+Phase 1 is implemented through WP12. This section records the state of each work package of Section 5.1, what each package left undone, and what is not implemented. It was brought up to date on 2026-12-12, at WP12; `docs/completion-report.md` is the full record.
 
-| Work package | State | Evidence |
-|---|---|---|
-| WP0 — foundation and tooling | Complete | `backend/tools/dev_services.py`; `.env.example`; `.gitignore`; ruff, mypy and pytest configuration; `.github/workflows/ci.yml` (written; its first run on GitHub Actions is still to come) |
-| WP1 — models and migrations | Complete | `0001_initial_schema`, `0002_membership_self_lookup`; `backend/tests/db` |
-| WP2 — authentication, sessions, roles, audit logging | Complete | `app/modules/auth`, `app/modules/audit`, `app/core/permissions.py`; `backend/tests/auth`, `backend/tests/audit`, `backend/tests/security` |
-| WP3 to WP12 | Not started | — |
+| Work package (Section 5.1) | State | Evidence | Left undone |
+|---|---|---|---|
+| WP0 — local PostgreSQL and Redis, development helper, scaffolding, configuration, tooling, CI | Complete | `backend/tools/dev_services.py`; `.env.example`; `.gitignore`; `backend/pyproject.toml`; `.github/workflows/ci.yml` (runs on GitHub Actions) | — |
+| WP1 — models and migrations | Complete | `0001_initial_schema`, `0002_membership_self_lookup`, `0003_worker_and_scan_lifecycle`, `0004_report_worker_grants`; `backend/tests/db` | — |
+| WP2 — authentication, sessions, roles, audit logging | Complete | `app/modules/auth`, `app/modules/audit`, `app/core/permissions.py`; `backend/tests/auth`, `backend/tests/audit`, `backend/tests/core`, `backend/tests/security` | — |
+| WP3 — organizations and members | Complete | `app/modules/organizations`; `backend/tests/organizations` | — |
+| WP4 — assets and ownership verification | Complete | `app/modules/assets`; `backend/tests/assets`, `backend/tests/verification` | — |
+| WP5 — scanner package | Complete as WP5-A | `app/scanner`; `backend/tests/scanner`; `docs/02-wp5a-scanner-and-production-readiness.md` | "WP5-A decisions and known limits" |
+| WP6 — Celery integration, assessment orchestration, history, progress, cancellation | Complete as WP5-B | `app/worker`, `app/modules/scans`; `backend/tests/scans`, `backend/tests/worker`; `docs/03-wp5b-worker-and-scans.md` | "Decisions and known limits" |
+| WP7 — findings API, triage, history, components | Complete as the project's WP6 | `app/modules/findings`; `backend/tests/findings`; `docs/04-wp6-findings-triage-and-components.md` | "Known limitations", "Not done" |
+| WP8 — dashboard analytics endpoints | Complete | `app/modules/dashboard`; `backend/tests/dashboard`; `docs/05-wp8-dashboard.md` | "Not done" |
+| WP9 — PDF reports | Complete | `app/modules/reports`; `backend/tests/reports`; `docs/06-wp9-pdf-reports.md` | "Not done" |
+| WP10 — design system, application shell, and all pages | Complete | `frontend/`; `docs/07-wp10-frontend-integration.md` | "Not done" |
+| WP11 — security hardening, security test suite, supply-chain checks | Complete | `docs/08-wp11-security-hardening.md`; the eight gates of its Section 8.4 | Section 8.8 |
+| WP12 — documentation, runbook, acceptance run, completion report | Complete | `README.md`; `docs/architecture.md`; `docs/security.md`; `docs/rules.md`; `docs/api.md`; `docs/runbook.md`; `docs/completion-report.md`; `docs/09-wp12-documentation-runbook-and-acceptance.md` | `docs/09` Section 7 |
+
+The package numbers differ from Section 5.1 in two places: the roadmap's WP5 was split into WP5-A (the scanner package) and WP5-B (the worker and assessments, the roadmap's WP6), and the roadmap's WP7 (the findings API) is the project's WP6. There is no package numbered WP7.
+
+**Not implemented.** These Phase 1 items of the roadmap have no implementation; `docs/completion-report.md` lists them with their reasons.
+
+- The notifications API (`GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`) and the top-bar bell. Rows are written; no route reads them.
+- The audit-log read API (`GET /audit-logs`) and its Settings view. The log is written; no route reads it.
+- The retention command `python -m app.cli retention run`. The database function, its roles, and its tests exist; nothing calls it.
+- The optional demo seed.
+- Docker Compose for the VPS.
+
+Two further gaps are not roadmap items: no page in the interface calls the organization-deletion route (the route and the purge command exist), and the WP11 proposal to rate-limit `POST /api/v1/auth/change-password` was not approved.
+
+**Not verified.** The manual acceptance on a domain the owner controls, the eight-step production-readiness test of `docs/02`, and the optional Playwright smoke test were not run: this environment has no outbound HTTPS or public DNS, and Playwright is not installed.
 
 What changed in the last plan revision (your security clarification of 2026-12-03):
 
@@ -902,4 +925,4 @@ What changed in the last plan revision (your security clarification of 2026-12-0
 
 Earlier revisions, which you reviewed, applied your three final updates (redislite broker limitation, two additional spike checks, acceptance gates), your five corrections, and your three adjustments.
 
-**Next.** WP3 (organizations and members) follows WP2.
+Until WP12, the table above read "WP3 to WP12 — Not started" and the section ended with "Next. WP3 (organizations and members) follows WP2."
