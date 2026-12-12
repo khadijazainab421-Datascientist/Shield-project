@@ -10,7 +10,8 @@ Written on 2026-12-12, at WP12, on the branch `arena/92f5b127-shield-project`.
 It describes the tree at the commit that introduced it. The CI result of that
 commit was not in the document as committed: the run is dispatched after the
 commit, and its result is reported to the owner (D7(a)). Section 10, added after
-the run, records it.
+the run, records it. Section 11, added after the PKG-7 readiness rehearsals,
+records their results.
 
 ## 1. Summary and status
 
@@ -29,8 +30,8 @@ documentation, the runbook, and this report, and ran the acceptance suites.
 | Frontend suite | 270 tests in 34 files, all passed; lint, type check, build, and audit clean |
 | Static checks and audits | ruff format, ruff check, mypy, `alembic check`, and two `pip-audit --strict` runs: all clean |
 | Acceptance criteria of §5.9 | 14 met, with the evidence named in Section 4; criterion 14 is partly met because the retention command does not exist |
-| Incomplete or unverified items | 25 at the WP12 commit, each with its reason (Section 6); Section 10 closes items 21, 22, and 25, so 22 remain open |
-| Not run | the manual acceptance on an owner-controlled domain, the eight-step production-readiness test, the assessment of a public domain, the HTTP file verification end to end, the Playwright smoke test, a browser pass, a production start, and backup and restore (Section 9) |
+| Incomplete or unverified items | 25 at the WP12 commit, each with its reason (Section 6); Section 10 closes items 21, 22, and 25, so 22 remain open; item 26 was added by Section 11, so 23 remain open |
+| Not run | the manual acceptance on an owner-controlled domain, the eight-step production-readiness test, the assessment of a public domain, the HTTP file verification end to end, the Playwright smoke test, a browser pass, and, in a production environment or on real data, a production start, a backup, a restore, and an organization purge (Section 9) |
 
 **`main` does not contain this state.** `origin/main` is `8325ca4`, the merge of
 pull request #6 of 2026-12-10, which contains WP0 to WP8. WP9 (`69a5083`), WP10
@@ -768,8 +769,8 @@ was unchanged, and the preview answered `200` on `/health/ready` through ports
 | Every application route is in `docs/api.md`, and the route tables name no route the application lacks | 46 of 46; the four routes named under "Deferred routes" do not exist in the application |
 | The rule sections of `docs/rules.md` are the catalog's rules, each with its title, severity, evidence status, and version | 40 of 40 |
 | Every setting is in `.env.example` | 97 of 97 (74 active keys, 23 commented); no unknown key |
-| The commands in `README.md` and `docs/runbook.md` | The `app.cli` subcommands, the three `tools/dev_services.py` commands, the `alembic` subcommands, and the `npm run` scripts named in the two documents were checked against the program's `--help` output or the frontend's script list, and exist: `db bootstrap`, `outbox latest`, `users create`, `members add`, `members set-role`, `members remove`, `organizations purge`; `up`, `status`, `down`; `upgrade head`, `current`, `check`; `dev`, `build`, `lint`, `typecheck`. The documents also name `npm test` and `npm start` (aliases of the `test` and `start` scripts), `npm ci` and `npm audit` (npm's own commands), the tool commands `uvicorn`, `celery`, `next start`, `pytest`, `ruff`, `mypy`, `pip-audit`, `pip install`, and `python3.11 -m venv`, and `python -m app.cli retention run`, which both documents name as not implemented. The `pg_dump`, `pg_restore`, and `tar` invocations of the backup procedure in `docs/runbook.md` §7 were not run or checked against a tool's `--help` (Section 6, item 15) |
-| Every relative link in the new and changed documents resolves | The 40 internal anchors of `docs/rules.md` resolve to their headings, and the documents contain no relative markdown link. Of the 321 backticked path references, 280 resolve to a file; 31 are the shorthand `docs/01` to `docs/09`, each of which names exactly one file; 6 name the operator-created `.env`; 2 name roadmap test files the repository does not use; 2 name `docs/reference/`, which `docs/01` says was never added |
+| The commands in `README.md` and `docs/runbook.md` | The `app.cli` subcommands, the three `tools/dev_services.py` commands, the `alembic` subcommands, and the `npm run` scripts named in the two documents were checked against the program's `--help` output or the frontend's script list, and exist: `db bootstrap`, `outbox latest`, `users create`, `members add`, `members set-role`, `members remove`, `organizations purge`; `up`, `status`, `down`; `upgrade head`, `downgrade base`, `current`, `check`; `dev`, `build`, `lint`, `typecheck`. The documents also name `npm test` and `npm start` (aliases of the `test` and `start` scripts), `npm ci` and `npm audit` (npm's own commands), the tool commands `uvicorn`, `celery`, `next start`, `pytest`, `ruff`, `mypy`, `pip-audit`, `pip install`, and `python3.11 -m venv`, and `python -m app.cli retention run`, which both documents name as not implemented. The `pg_dump`, `pg_restore`, and `tar` invocations of the backup procedure in `docs/runbook.md` §7 were run in the PKG-7 rehearsal and checked against each tool's `--help` (Section 11) |
+| Every relative link in the new and changed documents resolves | The 40 internal anchors of `docs/rules.md` resolve to their headings, and the documents contain no relative markdown link. Of the 325 backticked path references, 284 resolve to a file; 31 are the shorthand `docs/01` to `docs/09`, each of which names exactly one file; 6 name the operator-created `.env`; 2 name roadmap test files the repository does not use; 2 name `docs/reference/`, which `docs/01` says was never added |
 | External links | The 61 external links (43 distinct) of `docs/rules.md` were not fetched: this environment has no outbound access to those hosts |
 | No secret pattern in the new and changed files | No private key, cloud or API token, JWT, or URL with a password was found. Every credential in `.env.example` is `CHANGE_ME`. The eight high-entropy strings are setting names, the repository path, the branch name, and a temporary directory |
 | Read-through of the documents | Five statements in `docs/rules.md` and `docs/api.md` were corrected: the sentence on paths relative to `/api/v1`, the `{id}` shorthand for path parameters (10 occurrences), the note on the bound observations list, and two notes that named the catalog's rationale as shown with a finding. Every text of the 40 rule sections equals the catalog's (title, group, description, rationale, remediation, verification steps, and references). The other statements were checked against the code; `docs/09` §8.6 lists the corrections in the other documents, and `docs/09` §8.10 lists the corrections made after the commit |
@@ -800,10 +801,10 @@ both jobs successful.
 | 12 | Playwright smoke test | Not installed, not run | Optional in the roadmap | `docs/09` G4 |
 | 13 | HTTP file verification end to end | Not run | The probe's egress policy denies loopback and has no test switch | `docs/03` |
 | 14 | Assessment of a public domain | Never run | No outbound HTTPS or public DNS | `docs/03` |
-| 15 | Backup and restore | Written, not executed | `pg_dump` and `pg_restore` are not on `PATH` here; both ship with the `pgserver` bundle in the backend virtualenv and were not used | `docs/runbook.md` §7 |
-| 16 | A production start | Not run | No production environment here | `docs/runbook.md` §3 |
-| 17 | Organization purge on real data | Not run | The command was checked with `--help` only | `docs/runbook.md` §6 |
-| 18 | `alembic downgrade` on a database with data | Not exercised | The four `downgrade()` functions run on empty databases in `tests/db/test_migrations.py` (to base, and from `0004` to `0003` and from `0002` to `0001`); none was run on data | `docs/runbook.md` §11 |
+| 15 | Backup and restore | Rehearsed on an isolated database; not verified in production | The two backup commands and the two restore commands were run on a database with one synthetic organization and one report file (Section 11). Not rehearsed: a restore over a database that holds data, a restore into another cluster, the production backup role over TLS, and the post-restore check through the API | `docs/runbook.md` §7, §13 |
+| 16 | A production start | Not run in a production environment | No production environment here. A production-mode start against an isolated database was made: the API and one worker started, and the readiness probe answered `200` (Section 11) | `docs/runbook.md` §3, §13 |
+| 17 | Organization purge on real data | Not run on real data; rehearsed on a synthetic organization | The command purged the synthetic organization of an isolated database: 16 tenant rows in 12 tables, the organization row, and the report file were removed, and all five audit rows stayed (Section 11). The organization was small, so each table was one batch | `docs/runbook.md` §6, §13 |
+| 18 | `alembic downgrade` on a database with data | Exercised on an isolated database; not on a production database | After a fresh backup, `alembic downgrade base` and `alembic upgrade head` were run on a database that held audit, user, and e-mail token rows (Section 11). The schema after the round trip was identical to the schema before it, and all data was gone. The four `downgrade()` functions also run on empty databases in `tests/db/test_migrations.py` | `docs/runbook.md` §11, §13 |
 | 19 | Reconnection after a broker restart | No backend test | Covered by `tools/feasibility/test_celery.py` and the WP5-B demonstration | `docs/09` G8 |
 | 20 | Component tests for the pages WP10 did not write | Not written | Out of WP10's scope | `docs/07` |
 | 21 | The status line at the top of `docs/01` | Corrected after the commit | It said that WP0 to WP2 were complete and WP3 onward was next. D6(a) approved the update of Section 8 only | `docs/01`, line 3 |
@@ -811,6 +812,7 @@ both jobs successful.
 | 23 | The format of this report | Provisional | Document 3 has never been committed | `docs/09` G1 |
 | 24 | `main` | Behind | `main` contains WP0 to WP8; WP9 to WP12 are on the feature branch | `docs/09` G11 |
 | 25 | The CI result of this commit | Recorded in Section 10 | The run happened after the commit; its result was added to this document after it | `docs/09` G10, D7(a) |
+| 26 | The application role can write to `alembic_version` | Open; no permission changed | Migration `0001` grants `cybershield_app` `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on every table in `public`, and Alembic's version table is one of them. No application code writes to the table. Observed during the downgrade rehearsal (Section 11); a review decides whether a later migration revokes it | `docs/runbook.md` §5 |
 
 ## 7. Deviations from the roadmap
 
@@ -899,8 +901,10 @@ both jobs successful.
 - The optional Playwright smoke test.
 - A browser pass against the running preview (D2(a)).
 - A repeat of the WP5-B isolated end-to-end run (D2(a)).
-- A production start, a backup, a restore, an organization purge on real data,
-  and the retention purge.
+- A production start, a backup, a restore, and an organization purge in a
+  production environment or on real data, and the retention purge. The backup,
+  restore, and purge procedures were rehearsed on an isolated database
+  (Section 11).
 
 ## 10. Addendum: the CI result, and the corrections made after the commit
 
@@ -946,3 +950,99 @@ tree. They were corrected as follows.
 
 The format of this report is still provisional: Document 3 has not been
 committed (item 23 of Section 6).
+
+## 11. Addendum: the PKG-7 readiness rehearsals
+
+This section was added after the PKG-7 rehearsals of 2026-12-12. The rehearsals
+ran on the documentation commit `e751636`, the commit before this one. No
+application code, test, migration, dependency, or configuration value was
+changed for the rehearsals, and no result in Sections 3 to 5 changed. The
+statements of Section 10 about items 15 and 18 describe the state before these
+rehearsals.
+
+**The rehearsal environment.** An isolated database, `cybershield_rehearsal`,
+was created on the development cluster beside the development database, which
+was not written to. It was migrated to head and seeded with one synthetic
+organization: one user, one verified asset, one completed assessment with five
+jobs, one finding, one report with its file, and three audit rows. Every
+rehearsal command ran in a process whose environment named that database only.
+The two scratch databases were kept, and the dumps and scratch files are in
+`/tmp/pkg7-rehearsal`, outside the repository.
+
+**Backup and restore** (item 15). `pg_dump --format=custom` (84,989 bytes) and
+`tar --create --gzip` (294 bytes) exited 0. The dump was restored with
+`pg_restore --clean --if-exists` into a second, empty database in the same
+cluster, where the four roles already existed, and the archive was extracted
+into an empty directory: both exited 0 with no warning. Row counts were equal in
+all 15 tables, the restored report file's SHA-256 equalled the value in its row,
+the application role saw no asset row without a tenant context and the one row
+with it, `alembic current` reported the head revision, and `alembic check` found
+no pending change. The tools were `pg_dump`, `pg_restore`, and `psql` 16.2 from
+the `pgserver` bundle, called by their full path; their options were checked
+against `--help`.
+
+**Organization purge** (item 17). The synthetic organization was marked for
+deletion through `request_deletion` in `app/modules/organizations/service.py`,
+the function the API route calls, with the owner's password and slug: one
+session was revoked and the audit row `organization.deletion_requested` was
+written. `python -m app.cli organizations purge` then removed 16 tenant rows in
+12 tables (reports 1, finding events 1, findings 1, scan jobs 5, scan scope 1,
+asset components 1, scans 1, asset verifications 1, assets 1, notifications 1,
+memberships 1, sessions 1) and the organization row, and wrote
+`organization.purged` with the counts. Afterwards `organizations` and every
+tenant table were empty, the report file and its directory were gone from the
+report volume, and all five audit rows were present. The application role was
+refused `UPDATE`, `DELETE`, and `TRUNCATE` on `audit_logs` and the execution of
+`audit_retention_purge`; the table owner was refused the same three statements
+by the triggers. The user account row and its e-mail token stayed. The
+organization was small, so each table was one batch; batching and resumption are
+covered by `tests/organizations/test_organization_deletion.py`.
+
+**Migration downgrade and upgrade** (item 18). A fresh backup was taken
+(82,412 bytes, with an archive of the now empty report volume). `alembic
+downgrade base` exited 0 and left only `alembic_version`: no policy, function,
+or trigger remained, and the worker's grants were gone, while the four roles
+stayed. `alembic upgrade head` exited 0 and restored 18 tables, 13 of them with
+row-level security, 16 policies, 5 functions, the two audit triggers, and the
+worker's `SELECT` and `UPDATE` on `reports`. A schema dump taken after the round
+trip was identical to the one taken before it (1,661 lines, no difference), and
+`alembic current` and `alembic check` reported the head revision and no pending
+change. `downgrade base` deletes all data, including every audit row: after the
+round trip every table was empty except `retention_policy` (audit 24 months,
+scan 12 months) and `alembic_version`. The five audit rows exist only in the
+fresh backup, which was read back to confirm them.
+
+**Production-mode start** (item 16). With `APP_ENV=production` and the
+development values, the API process exited with status 1 and named three
+problems: the outbox mail transport, the insecure cookie, and the non-HTTPS base
+URL. With a minimal production environment the API started against the isolated
+database: `/health/live` and `/health/ready` answered `200` with both checks
+ok, and `/api/docs` and `/api/openapi.json` answered `404`. One Celery worker
+started against an isolated broker and reported ready.
+`backend/.env.development` was not read in production mode.
+
+**Not verified in production.** A start in a production environment (TLS, real
+SMTP, public DNS, beat, and the frontend production build); a backup or restore
+in production, including the production backup role over TLS, a restore over a
+database that holds data, a restore into another cluster, and the post-restore
+check through the API; a purge of real data, a purge on the production report
+volume, and a report file that cannot be removed; and a downgrade on a
+production database.
+
+**Security review item, open: the application role can write to
+`alembic_version`** (item 26). Migration `0001` runs `GRANT SELECT, INSERT,
+UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO cybershield_app`; Alembic's
+version table lives in `public` and is included, so the application role holds
+those four rights on it. No application code writes to the table. The
+observation was made during the downgrade rehearsal; no permission was changed,
+and a review decides whether a later migration revokes it.
+
+**Tests.** The seven backend test files that cover migrations, purge,
+configuration, audit retention, redelivery, report storage, and the development
+services were run on the same commit: 135 passed.
+
+**Document checks.** The checks of Section 5.3 were re-run on the updated
+documents. The counts in the links and secrets rows are that run's: 325 path
+references, 284 of which resolve to a file, 31 shorthand, 10 noted, 0
+unresolved, and 0 secret patterns; the 40 internal anchors, 46 routes, 40 rules,
+and 97 settings are unchanged.

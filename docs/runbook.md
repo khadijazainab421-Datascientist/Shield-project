@@ -8,8 +8,11 @@ something stops working.
 API, two workers, beat, and the Next.js server) was running in the environment
 where this document was written, and the commands marked *run here* were
 executed against it. A production start, a backup, a restore, and a purge of
-real data were **not** executed; the procedures that depend on them are marked
-*written, not executed*. Values the roadmap leaves open are marked *owner to
+real data were **not** executed. The backup, restore, purge, and migration
+procedures, and a production-mode start, were later rehearsed on an isolated
+database that held one synthetic organization; they are marked *rehearsed*, and
+Section 13 records the results. What the rehearsal did not cover is marked *not
+verified in production*. Values the roadmap leaves open are marked *owner to
 set*; no number in this document is a policy unless the code sets it.
 
 ## 1. Processes
@@ -73,8 +76,11 @@ is not `production`. `.env.example` documents every setting.
 
 A production start validates the configuration and refuses to start when a
 check fails; the error names every problem it found. The checks are in
-`app/core/config.py` and are tested by `tests/core/test_config.py`. A
-production start was not run in this environment.
+`app/core/config.py` and are tested by `tests/core/test_config.py`. A start in
+a production environment was not run. *Rehearsed:* with `APP_ENV=production` and
+the development values the API process exited with status 1 and named the three
+problems; with a minimal production environment it started against the isolated
+database (Section 13).
 
 **Checked at start-up.** With `APP_ENV=production`:
 
@@ -140,6 +146,13 @@ tables itself. `db bootstrap` needs a superuser connection in
 `MIGRATION_DATABASE_URL` and warns when a role password is empty, in which case
 it does not set that password.
 
+The application role holds `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
+`alembic_version`: migration `0001` grants it those rights on every table in
+`public`, and Alembic's version table is one of them. No application code writes
+to the table, and no permission was changed for the rehearsal; the observation
+is recorded as a security review item in `docs/completion-report.md` (Section 6,
+item 26).
+
 ## 6. Operator commands
 
 Every command runs from `backend/` with the same environment as the API. The
@@ -155,7 +168,7 @@ change, and require a typed `yes`; shell access alone is not authorization.
 | `python -m app.cli members add <email> --org <slug> --role <role>` | Adds an existing user to an organization. *Run here (`--help`)* |
 | `python -m app.cli members set-role <email> --org <slug> --role <role>` | Changes a member's role. *Run here (`--help`)* |
 | `python -m app.cli members remove <email> --org <slug>` | Removes a member. *Run here (`--help`)* |
-| `python -m app.cli organizations purge` | Removes the data of every organization whose owner requested deletion. *Run here (`--help`)* |
+| `python -m app.cli organizations purge` | Removes the data of every organization whose owner requested deletion. *Run here (`--help`); rehearsed on an isolated database (Section 13)* |
 
 Roles are `owner`, `admin`, `analyst`, and `viewer`. Every add, role change, and
 removal writes an audit row.
@@ -177,6 +190,17 @@ removal writes an audit row.
 The roadmap sets no schedule for step 3. *Owner to set.* Until the purge runs,
 the data stays in the database and on the report volume.
 
+*Rehearsed* (Section 13). On the isolated database, the purge of the synthetic
+organization removed 16 tenant rows in 12 tables and the organization row,
+removed the report file and its directory from the report volume, and left all
+five audit rows in place. The application role could not change or delete an
+audit row, and neither could the table owner. The user account row and its
+e-mail token stayed. The organization was small, so each table was one batch;
+batching across several batches and resumption after an interruption are covered
+by `tests/organizations/test_organization_deletion.py`, not by the rehearsal.
+*Not verified in production:* a purge of real data, a purge on the production
+report volume, and a report file that cannot be removed.
+
 ## 7. Backups
 
 The PostgreSQL database and the report volume (`REPORT_STORAGE_DIR`) are backed
@@ -184,13 +208,23 @@ up together and restored together. A report row names a file, its size, and its
 SHA-256: a file without its row is unreachable, and a row whose file is absent
 or different is marked `missing` on the next download.
 
-*Written, not executed.* These are the standard `pg_dump`, `pg_restore`, and
-`tar` invocations. The backup and the restore have not been run. `pg_dump` and
-`pg_restore` are not on `PATH` in the environment where this runbook was
-written, but both ship with the `pgserver` bundle in the backend virtualenv
-(version 16.2, the version of the development server). The commands were not
-run and were not checked against a tool's `--help`. The owner has to rehearse
-the restore before relying on it.
+*Rehearsed* (Section 13). These are the standard `pg_dump`, `pg_restore`, and
+`tar` invocations. The two backup commands and the two restore commands were run
+on 2026-12-12 against an isolated database that held one synthetic organization
+and one report file, and their options were checked against each tool's
+`--help`. The dump was restored into a second, empty database in the same
+cluster, where the four roles already existed. Row counts matched in all 15
+tables, the restored report file's SHA-256 equalled the value in its row, the
+application role saw no asset row without a tenant context, and
+`alembic current` reported the head revision. `pg_dump`, `pg_restore`, and
+`psql` 16.2 are not on `PATH` in that environment; they ship with the
+`pgserver` bundle in the backend virtualenv and were called by their full path.
+
+*Not verified in production.* The rehearsal used the cluster superuser over a
+Unix socket (the development cluster has TCP disabled) and a database of one
+organization. A restore over a database that already holds data, a restore into
+another cluster, a dump taken with the production backup role over TLS, and the
+storage, rotation, and encryption of the dump files have not been rehearsed.
 
 ```bash
 # BACKUP_DATABASE_URL is a libpq connection string (postgresql://user:password@host:port/database)
@@ -217,7 +251,9 @@ tar --extract --gzip --file=reports-YYYYMMDDTHHMMSSZ.tar.gz --directory="$REPORT
 ```
 
 Then start the API, check `GET /health/ready`, run `alembic current`, and
-download a report.
+download a report. *Not verified in production:* this check was not rehearsed
+through the API; the rehearsal compared the row counts, the file checksum, and
+`alembic current` directly.
 
 **Owner to set:** the backup schedule and rotation, the recovery point and
 recovery time objectives, where backups are stored, who may read them, and
@@ -304,11 +340,53 @@ raises an alert.
 The four migrations define `downgrade()` functions. The test suite runs them
 on empty databases (`tests/db/test_migrations.py`): upgrade to head, downgrade
 to base, and upgrade again; and the steps down from `0004` to `0003` and from
-`0002` to `0001`. A downgrade on a database that holds data has not been
-rehearsed. The way back from a failed upgrade is the backup taken in step 1.
+`0002` to `0001`.
+
+*Rehearsed* (Section 13). After a fresh backup, `alembic downgrade base` and
+then `alembic upgrade head` were run on the isolated database, which then held
+the audit rows of the purged synthetic organization, one user row, and one
+e-mail token row. The downgrade left only the `alembic_version` table: no
+policy, function, or trigger remained, and the worker's grants were gone; the
+four roles stayed. The upgrade restored 18 tables, 16 policies, 5 functions,
+the two audit triggers, and the worker's `SELECT` and `UPDATE` on `reports`,
+and a schema dump was identical to the one taken before the downgrade.
+`downgrade base` deletes all data, including every audit row: after the round
+trip every table was empty except `retention_policy` and `alembic_version`. The
+way back from a failed upgrade is therefore the backup taken in step 1, not the
+downgrade. *Not verified in production:* a downgrade on a production database.
 
 ## 12. Not in this runbook
 
 Deployment automation, TLS certificates, secret management, monitoring and
 alerting, on-call, capacity planning, the backup schedule and rotation, and the
 retention schedule. Each is *owner to set* or a later phase.
+
+## 13. Rehearsal record
+
+The backup, restore, purge, and migration procedures of Sections 6, 7, and 11,
+and a production-mode start (Section 3), were rehearsed on 2026-12-12 (PKG-7).
+`docs/completion-report.md` Section 11 records the same rehearsal with the exact
+counts.
+
+**The rehearsal environment.** An isolated database, `cybershield_rehearsal`, on
+the development cluster, beside the development database, which was not written
+to. It was migrated to head and held one synthetic organization: one user, one
+verified asset, one completed assessment, one finding, one report with its file,
+and three audit rows. Every rehearsal command ran in a process whose environment
+named that database only. The two scratch databases, `cybershield_rehearsal` and
+`cybershield_rehearsal_restore`, were kept, and the dumps and scratch files are
+in `/tmp/pkg7-rehearsal`, outside the repository.
+
+| Procedure | Result |
+|---|---|
+| Backup (Section 7) | `pg_dump --format=custom` and `tar --create --gzip` exited 0 |
+| Restore (Section 7) | `pg_restore --clean --if-exists` into a second, empty database and `tar --extract` exited 0 with no warning; row counts equal in all 15 tables; the restored report file's SHA-256 equalled the value in its row; the application role saw no asset row without a tenant context; `alembic current` reported the head revision |
+| Purge (Section 6) | 16 tenant rows in 12 tables and the organization row were removed, the report file and its directory were removed, and all five audit rows stayed; the user account row and its e-mail token stayed |
+| Downgrade and upgrade (Section 11) | After a fresh backup, `alembic downgrade base` left only `alembic_version`; `alembic upgrade head` restored the schema, and a schema dump was identical to the one before |
+| Production-mode start (Section 3) | The API started against the isolated database; `/health/live` and `/health/ready` answered `200`; the API documentation was off; one worker started against an isolated broker |
+
+**Not verified in production.** A start in a production environment (TLS, real
+SMTP, public DNS, beat, and the frontend production build); a backup or restore
+in production, including a restore over a database that holds data and a restore
+into another cluster; a purge of real data or on the production report volume;
+and a downgrade on a production database.
