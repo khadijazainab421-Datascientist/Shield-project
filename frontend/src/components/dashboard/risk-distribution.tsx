@@ -1,8 +1,8 @@
 "use client";
 
+import { SeverityBadge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { Severity, SeverityRow } from "@/lib/api/types";
-import { SeverityBadge } from "./severity-badge";
 
 const barColors: Record<Severity, string> = {
   critical: "bg-danger",

@@ -120,6 +120,17 @@
   animation: shimmer 1.6s ease-in-out infinite;
 }
 
+/* The first column of a data table stays in view while its rows scroll
+   sideways. Its background is opaque, so the cells that pass beneath it are
+   hidden, and follows the hover tint of the row. */
+.data-table-sticky-col {
+  background-color: var(--color-navy-800);
+}
+
+.data-table-row:hover .data-table-sticky-col {
+  background-color: color-mix(in srgb, var(--color-navy-700) 30%, var(--color-navy-800));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-fade-in,

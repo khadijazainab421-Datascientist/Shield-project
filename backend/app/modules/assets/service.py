@@ -18,15 +18,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.constants import ATTESTATION_VERSION
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError
 from app.core.pagination import PageParams
 from app.db.helpers import rowcount, violates_constraint
 from app.modules.assets.models import Asset, AssetVerification
 from app.modules.assets.schemas import UpdateAssetRequest
 from app.modules.audit.service import record
 from app.modules.auth.service import PrincipalLike, RequestContext, utcnow
+from app.modules.reports.deletion import delete_reports_for_asset
+from app.modules.reports.storage import ReportStorage
 
 _ORIGIN_TAKEN = "An asset with this hostname and scheme already exists."
+_REPORTS_NOT_REMOVED = "The asset could not be deleted: one of its report files could not be removed. Please try again."
 
 
 def create_asset(
@@ -192,11 +195,39 @@ def update_asset(
     return asset
 
 
-def delete_asset(session: Session, *, principal: PrincipalLike, asset_id: uuid.UUID, context: RequestContext) -> None:
-    """Soft delete: the asset disappears from the product and its pending challenges are cancelled."""
+def delete_asset(
+    session: Session,
+    *,
+    principal: PrincipalLike,
+    asset_id: uuid.UUID,
+    context: RequestContext,
+    storage: ReportStorage,
+) -> None:
+    """Soft delete the asset, and delete its reports with the files they name.
+
+    The asset disappears from the product and its pending challenges are
+    cancelled. Its PDF reports do not stay: their files are removed first and
+    their rows are deleted in the same transaction (plan Section 5.3, "Report
+    storage, download authorization, and retention"). Only the reports of this
+    asset and of the caller's organization are touched.
+
+    A file that cannot be removed leaves everything as it was: the transaction
+    is rolled back, the asset is not deleted, and the caller is told to try
+    again.
+    """
     asset = get_asset(session, organization_id=principal.organization.id, asset_id=asset_id)
     asset.deleted_at = utcnow()
     cancelled = cancel_pending_challenges(session, asset_id=asset.id)
+    try:
+        removed = delete_reports_for_asset(
+            session,
+            organization_id=principal.organization.id,
+            asset_id=asset.id,
+            storage=storage,
+        )
+    except OSError as exc:
+        session.rollback()
+        raise ServiceUnavailableError(_REPORTS_NOT_REMOVED) from exc
     record(
         session,
         action="asset.deleted",
@@ -207,7 +238,13 @@ def delete_asset(session: Session, *, principal: PrincipalLike, asset_id: uuid.U
         resource_id=asset.id,
         ip_address=context.ip_address,
         user_agent=context.user_agent,
-        meta={"hostname": asset.hostname, "scheme": asset.scheme, "challenges_cancelled": cancelled},
+        meta={
+            "hostname": asset.hostname,
+            "scheme": asset.scheme,
+            "challenges_cancelled": cancelled,
+            "reports_deleted": removed.rows,
+            "report_files_deleted": removed.files,
+        },
     )
     session.commit()
 

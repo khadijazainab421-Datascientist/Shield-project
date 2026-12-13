@@ -30,6 +30,9 @@ celery -A app.worker.celery_app:celery_app beat
 The worker connects as `cybershield_worker` through `WORKER_DATABASE_URL` and
 never as the application role. It refuses to start without that setting.
 
+WP9 added a third queue, `reports`: a worker that also generates PDF reports
+is started with `-Q scans,maintenance,reports` (see `docs/06-wp9-pdf-reports.md`).
+
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `WORKER_DATABASE_URL` | — | The worker role's connection. Required in production. |

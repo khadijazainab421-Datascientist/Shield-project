@@ -12,6 +12,7 @@ from __future__ import annotations
 import atexit
 import datetime as dt
 import functools
+import ipaddress
 import itertools
 import shutil
 import ssl
@@ -136,6 +137,27 @@ class CertificateAuthority:
                 critical=False,
             )
         return Issued(certificate=builder.sign(signing_key, hashes.SHA256()), private_key=private_key)
+
+    def issue_ip_only(self, ip: str) -> Issued:
+        """Mint a leaf whose only subject alternative name is an IP address.
+
+        The chain is valid and the name is well formed, so a client that
+        verifies a hostname against this certificate fails on the name alone.
+        """
+        now = dt.datetime.now(UTC)
+        private_key = ec.generate_private_key(ec.SECP256R1())
+        builder = (
+            x509.CertificateBuilder()
+            .subject_name(_name(ip))
+            .issuer_name(self._certificate.subject)
+            .public_key(private_key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - dt.timedelta(days=1))
+            .not_valid_after(now + dt.timedelta(days=365))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(ip))]), critical=False)
+        )
+        return Issued(certificate=builder.sign(self._key, hashes.SHA256()), private_key=private_key)
 
     def issue_intermediate(self, common_name: str = "CyberShield Test Intermediate") -> Issued:
         return self.issue(common_name=common_name, ca=True)

@@ -89,8 +89,13 @@ jobs:
       - name: Supply chain
         run: pip-audit -r requirements.txt --strict
 
+      # The test and tooling dependencies are installed by this job, so they
+      # are audited here too (WP11, decision D5(a)).
+      - name: Supply chain (development)
+        run: pip-audit -r requirements-dev.txt --strict
+
   frontend:
-    name: Frontend (lint, types, build, audit)
+    name: Frontend (lint, types, tests, build, audit)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -98,8 +103,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The frontend is built in WP10. Until `frontend/package.json` exists this
-      # job checks the backend only; the steps below switch themselves on.
+      # The steps below switch themselves on when `frontend/package.json` is
+      # in the repository.
       - name: Detect the frontend
         id: detect
         run: |
@@ -128,6 +133,10 @@ jobs:
       - name: Types
         if: steps.detect.outputs.present == 'true'
         run: npm run typecheck
+
+      - name: Tests
+        if: steps.detect.outputs.present == 'true'
+        run: npm test
 
       - name: Build
         if: steps.detect.outputs.present == 'true'

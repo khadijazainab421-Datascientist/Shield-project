@@ -385,7 +385,11 @@ export default function OverviewPage() {
                       className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-navy-700/30"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-ink">{asset.name}</p>
+                        <p className="truncate text-sm font-medium text-ink">
+                          <Link href={`/assets/${asset.id}`} className="transition-colors hover:text-accent-400">
+                            {asset.name}
+                          </Link>
+                        </p>
                         <p className="truncate font-mono text-xs text-ink-muted">
                           {asset.scheme}://{asset.hostname} · {assetTypeLabel(asset.type)}
                         </p>
@@ -433,11 +437,21 @@ export default function OverviewPage() {
             title="Latest findings"
             description="Findings detected in the latest assessment of each asset."
             action={
-              severity ? (
-                <Button variant="ghost" size="sm" onClick={() => selectSeverity("")}>
-                  Clear filter: {titleCase(severity)}
-                </Button>
-              ) : undefined
+              <div className="flex flex-wrap items-center gap-2">
+                {severity ? (
+                  <Button variant="ghost" size="sm" onClick={() => selectSeverity("")}>
+                    Clear filter: {titleCase(severity)}
+                  </Button>
+                ) : null}
+                {/* The catalog keeps the filter of this table (WP10, D10). */}
+                <Link
+                  href={`/vulnerabilities?detected_in_latest=true${severity ? `&severity=${severity}` : ""}`}
+                  className="inline-flex items-center gap-1 text-xs text-accent-400 transition-colors hover:text-accent"
+                >
+                  See all
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             }
           />
           <CardBody className="p-0">

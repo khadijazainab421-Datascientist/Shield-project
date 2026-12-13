@@ -48,19 +48,26 @@ npm start        # http://localhost:3000 (bound to 0.0.0.0)
 ```
 src/
   app/                    routes (App Router)
-    (auth)/               sign in, register, forgot and reset password
-    (dashboard)/          the dashboard shell and its pages
+    (auth)/               sign in, register, forgot and reset password, verify email
+    (dashboard)/          the console shell and its pages
   components/
     layout/               sidebar, top navigation, shell, session notice
     providers/            session, service health, toasts
-    ui/                   buttons, cards, badges, inputs, dialogs, states
-    assets/               asset table and dialogs
-    auth/                 sign-in and registration forms
+    ui/                   buttons, cards, badges, inputs, dialogs, tables, states
+    assets/               asset table, forms, dialogs, the asset page
+    auth/                 sign-in, registration, password and verification forms
+    dashboard/            overview cards and charts
+    findings/             findings catalog, finding page, triage
+    reports/              report list, report page, request dialog
+    scans/                assessment list, assessment page, start dialog
     settings/             profile, password, sessions, organization, members
   hooks/                  data-loading hooks
   lib/
     api/                  typed client and one module per API area
+  test/                   the test harness (API mock, session, fixtures)
 ```
+
+The tests live next to the code they cover, as `*.test.ts` and `*.test.tsx`.
 
 ## What the interface shows
 
@@ -68,10 +75,20 @@ Every number on screen comes from the API. Where a capability does not exist
 in the API yet, the page says so ("Coming soon", "No scan data available")
 instead of showing placeholder results.
 
+The filters of the assessments and findings lists, and the tab and the
+technology filter of an asset page, are in the URL: a filtered list can be
+shared and survives a reload. A table sorts the rows of the page it shows; the
+order between pages is the API's.
+
 ## Checks
 
 ```bash
 npm run typecheck
 npm run lint
+npm test
 npm run build
+npm audit --omit=dev --audit-level=high
 ```
+
+`npm test` runs the Vitest suite in jsdom, with the API mocked at `fetch`: no
+server is needed.

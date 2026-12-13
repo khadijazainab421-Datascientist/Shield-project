@@ -3,7 +3,13 @@
 `create_app` builds the ASGI application from a `Settings` object, so tests can
 build one with test settings. The module-level `app` is what the server runs:
 
-    uvicorn app.main:app --host 0.0.0.0 --port 8000
+    uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65
+
+`--timeout-keep-alive` has to stay above the idle time of the proxy in front of
+the API. The report pages poll every five seconds, which is uvicorn's default:
+a proxy that reuses an idle connection (the Next.js rewrite, for one) then gets
+`ECONNRESET` as the next poll arrives, and answers 500 for a request the API
+never saw.
 
 Every error leaves the application through the same envelope
 (`app.core.errors.AppError.to_dict`), and every response carries the security
@@ -34,6 +40,7 @@ from app.modules.findings.router import asset_components_router, scan_findings_r
 from app.modules.findings.router import router as findings_router
 from app.modules.health.router import router as health_router
 from app.modules.organizations.router import router as organizations_router
+from app.modules.reports.router import router as reports_router
 from app.modules.scans.router import asset_scans_router
 from app.modules.scans.router import router as scans_router
 
@@ -157,6 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(scan_findings_router)
     application.include_router(asset_components_router)
     application.include_router(dashboard_router)
+    application.include_router(reports_router)
     return application
 
 

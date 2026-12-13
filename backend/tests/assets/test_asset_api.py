@@ -626,7 +626,13 @@ def test_delete_hides_the_asset_and_keeps_its_audit_rows(api: TestClient, admin_
     rows = _audit(admin_session, body["organization"]["id"], "asset.deleted")
     assert len(rows) == 1
     assert str(rows[0].resource_id) == created["id"]
-    assert rows[0].meta == {"hostname": "example.com", "scheme": "https", "challenges_cancelled": 1}
+    assert rows[0].meta == {
+        "hostname": "example.com",
+        "scheme": "https",
+        "challenges_cancelled": 1,
+        "reports_deleted": 0,
+        "report_files_deleted": 0,
+    }
     assert len(_audit(admin_session, body["organization"]["id"], "asset.created")) == 1
 
     # The origin is free again.

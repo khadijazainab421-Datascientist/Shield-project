@@ -1,5 +1,6 @@
 import { apiRequest } from "./client";
 import type {
+  AssetComponentOut,
   AssetOut,
   AssetType,
   ChallengeOut,
@@ -45,4 +46,11 @@ export const assetsApi = {
     }),
   verifications: (assetId: string, params: { limit?: number; offset?: number } = {}, signal?: AbortSignal) =>
     apiRequest<Page<VerificationOut>>(`/api/v1/assets/${assetId}/verifications`, { query: params, signal }),
+  /** The technologies detected on the asset (WP6); informational, never findings. */
+  components: (
+    assetId: string,
+    params: { current?: boolean; limit?: number; offset?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    apiRequest<Page<AssetComponentOut>>(`/api/v1/assets/${assetId}/components`, { query: params, signal }),
 };

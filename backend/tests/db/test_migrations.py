@@ -72,7 +72,7 @@ def test_upgrade_check_downgrade_and_upgrade_again(services: Services) -> None:
         assert public_tables(url) == MODEL_TABLES | {"alembic_version"}
 
         current = run_alembic(["current"], url)
-        assert "0003_worker_and_scan_lifecycle (head)" in current.stdout
+        assert "0004_report_worker_grants (head)" in current.stdout
 
         result = run_alembic(["check"], url)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -164,6 +164,49 @@ def test_second_migration_adds_and_removes_only_the_membership_lookup_policy(ser
         assert run_alembic(["downgrade", "0001_initial_schema"], url).returncode == 0
         assert membership_policies(url) == ["tenant_isolation"]
         assert public_tables(url) == MODEL_TABLES | {"alembic_version"}
+
+
+def test_the_fourth_migration_grants_the_worker_read_and_update_on_reports_only(services: Services) -> None:
+    """WP9: the report task updates the row the API created; it never creates or deletes one."""
+
+    def worker_privileges(url: str) -> set[str]:
+        engine = create_engine(url)
+        try:
+            with engine.connect() as connection:
+                return {
+                    row[0]
+                    for row in connection.execute(
+                        text(
+                            "SELECT privilege_type FROM information_schema.role_table_grants "
+                            "WHERE grantee = 'cybershield_worker' AND table_name = 'reports'"
+                        )
+                    )
+                }
+        finally:
+            engine.dispose()
+
+    with fresh_database(services.admin_url, MIGRATION_DATABASE) as url:
+        assert run_alembic(["upgrade", "0003_worker_and_scan_lifecycle"], url).returncode == 0
+        assert worker_privileges(url) == set()
+
+        assert run_alembic(["upgrade", "head"], url).returncode == 0
+        assert worker_privileges(url) == {"SELECT", "UPDATE"}
+
+        assert run_alembic(["downgrade", "0003_worker_and_scan_lifecycle"], url).returncode == 0
+        assert worker_privileges(url) == set()
+
+
+def test_the_fourth_migration_refuses_to_run_without_the_worker_role(services: Services) -> None:
+    with fresh_database(services.admin_url, GUARD_DATABASE) as url:
+        rename_role(services.admin_url, "cybershield_worker", "cybershield_worker_hidden")
+        try:
+            result = run_alembic(["upgrade", "head"], url)
+        finally:
+            rename_role(services.admin_url, "cybershield_worker_hidden", "cybershield_worker")
+        output = result.stdout + result.stderr
+        assert result.returncode != 0
+        assert "required database role cybershield_worker is missing" in output
+        assert "python -m app.cli db bootstrap" in output
 
 
 def test_migration_refuses_to_run_when_a_required_role_is_missing(services: Services) -> None:

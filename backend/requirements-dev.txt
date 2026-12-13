@@ -10,3 +10,6 @@ mypy==2.4.1
 pip-audit==2.10.1
 pgserver==0.1.4
 redislite==6.2.912183
+# Text extraction for the PDF report tests (WP9). Test-only: the application
+# and the production images never import it.
+pypdf==7.3.1

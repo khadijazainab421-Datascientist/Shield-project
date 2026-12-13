@@ -41,7 +41,7 @@ export function DeleteAssetDialog({ asset, onClose, onDeleted }: DeleteAssetDial
       open
       onClose={onClose}
       title="Delete this asset?"
-      description="The asset and its verification history are removed. This cannot be undone."
+      description="The asset, its verification history and its PDF reports are removed. This cannot be undone."
     >
       <p className="text-sm text-ink-muted">
         <span className="font-medium text-ink">{asset.name}</span>{" "}

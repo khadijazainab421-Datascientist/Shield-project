@@ -1,34 +1,13 @@
 "use client";
 
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import Link from "next/link";
+import { EvidenceBadge, SeverityBadge, TriageBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import type { AsyncState } from "@/hooks/use-async";
-import type {
-  EvidenceStatus,
-  FindingSummaryOut,
-  Page,
-  Severity,
-  TriageStatus,
-} from "@/lib/api/types";
+import type { FindingSummaryOut, Page, Severity } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
-import { evidenceLabels, triageLabels } from "./labels";
-import { SeverityBadge } from "./severity-badge";
-
-const evidenceTones: Record<EvidenceStatus, BadgeTone> = {
-  evidence_confirmed: "success",
-  version_indicator: "info",
-  informational: "neutral",
-};
-
-const triageTones: Record<TriageStatus, BadgeTone> = {
-  open: "neutral",
-  in_progress: "info",
-  accepted: "warning",
-  false_positive: "neutral",
-  resolved: "success",
-};
 
 interface LatestFindingsProps {
   state: AsyncState<Page<FindingSummaryOut>> & { reload: () => void };
@@ -40,9 +19,12 @@ interface LatestFindingsProps {
   pageSize: number;
 }
 
+const linkClass = "transition-colors hover:text-accent-400";
+
 /**
  * The findings detected in the latest assessment of their asset, read from
- * `GET /findings`. There is no row link: the finding pages are not built yet.
+ * `GET /findings`. Each row links to the finding, and the asset to its detail
+ * page, now that those pages exist (WP8 decision D13, completed in WP10).
  */
 export function LatestFindings({
   state,
@@ -103,25 +85,30 @@ export function LatestFindings({
             {page.items.map((finding) => (
               <tr key={finding.id} className="transition-colors hover:bg-navy-700/30">
                 <td className="px-5 py-3.5 font-mono text-xs text-ink-muted">
-                  {finding.asset_hostname}
-                  {finding.asset_deleted ? " (deleted)" : ""}
+                  {finding.asset_deleted ? (
+                    `${finding.asset_hostname} (deleted)`
+                  ) : (
+                    <Link href={`/assets/${finding.asset_id}`} className={linkClass}>
+                      {finding.asset_hostname}
+                    </Link>
+                  )}
                 </td>
                 <td className="max-w-xs px-4 py-3.5">
-                  <p className="truncate font-medium text-ink">{finding.title}</p>
+                  <p className="truncate font-medium text-ink">
+                    <Link href={`/vulnerabilities/${finding.id}`} className={linkClass}>
+                      {finding.title}
+                    </Link>
+                  </p>
                   <p className="truncate font-mono text-[11px] text-ink-faint">{finding.rule_id}</p>
                 </td>
                 <td className="px-4 py-3.5">
                   <SeverityBadge severity={finding.severity} />
                 </td>
                 <td className="px-4 py-3.5">
-                  <Badge tone={evidenceTones[finding.evidence_status]}>
-                    {evidenceLabels[finding.evidence_status]}
-                  </Badge>
+                  <EvidenceBadge status={finding.evidence_status} />
                 </td>
                 <td className="px-4 py-3.5">
-                  <Badge tone={triageTones[finding.triage_status]}>
-                    {triageLabels[finding.triage_status]}
-                  </Badge>
+                  <TriageBadge status={finding.triage_status} />
                 </td>
                 <td className="px-5 py-3.5 whitespace-nowrap text-xs text-ink-muted">
                   {formatDateTime(finding.last_seen_at)}

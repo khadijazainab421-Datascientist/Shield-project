@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Globe, Lock, ShieldCheck, Trash2 } from "lucide-react";
 import { Badge, VerificationBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,11 @@ export function AssetTable({
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-ink">{asset.name}</p>
+                    <p className="truncate font-medium text-ink">
+                      <Link href={`/assets/${asset.id}`} className="transition-colors hover:text-accent-400">
+                        {asset.name}
+                      </Link>
+                    </p>
                     <p className="truncate font-mono text-xs text-ink-muted">
                       {asset.scheme}://{asset.hostname}
                     </p>
