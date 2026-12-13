@@ -44,13 +44,16 @@ STARTED = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
 class FakeClock:
     """A monotonic clock that returns `base + offset` for each given offset, repeating the last.
 
-    The base is the real monotonic clock, so that the guarded client's own
-    timeouts, which read the real clock, stay consistent with the runner's
-    deadline.
+    The base is a fixed number, 2**31 s: about 68 years of uptime, so above any
+    real monotonic reading, which keeps the guarded client's own timeouts (they
+    read the real clock) consistent with the runner's deadline. A fixed base
+    also makes the whole-second offsets used here exact: an offset of 3.0
+    always measures 3000 ms, while a real-clock base can round `base + offset`
+    down at a power of two and measure 2999 ms.
     """
 
     def __init__(self, *offsets: float) -> None:
-        self._base = time.monotonic()
+        self._base = 2.0**31
         self._offsets = offsets
         self.calls = 0
 
