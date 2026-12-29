@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LogOut, Menu, User } from "lucide-react";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { useHealth, type ServiceStatus } from "@/components/providers/health-provider";
 import { useSession } from "@/components/providers/session-provider";
 import { RoleBadge, SoonBadge } from "@/components/ui/badge";
@@ -76,57 +77,60 @@ export function TopNav({ onOpenMobile }: { onOpenMobile: () => void }) {
         </div>
 
         {status === "authenticated" && me ? (
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => setMenuOpen((open) => !open)}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              className="flex items-center gap-2 rounded-full border border-line bg-navy-800/80 py-1 pl-1 pr-2.5 text-left transition-colors hover:border-accent/40"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/20 text-xs font-semibold text-accent-400">
-                {initials(me.user.full_name ?? me.user.email)}
-              </span>
-              <span className="hidden max-w-40 truncate text-xs text-ink sm:block">{me.user.email}</span>
-              <ChevronDown className={cn("h-3.5 w-3.5 text-ink-faint transition-transform", menuOpen && "rotate-180")} />
-            </button>
-            {menuOpen ? (
-              <div
-                role="menu"
-                className="absolute right-0 mt-2 w-64 animate-scale-in rounded-xl border border-line bg-navy-800 p-1 shadow-2xl"
+          <>
+            <NotificationBell />
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className="flex items-center gap-2 rounded-full border border-line bg-navy-800/80 py-1 pl-1 pr-2.5 text-left transition-colors hover:border-accent/40"
               >
-                <div className="border-b border-line px-3 py-2.5">
-                  <p className="truncate text-sm font-medium text-ink">{me.user.full_name ?? "Signed in"}</p>
-                  <p className="truncate text-xs text-ink-muted">{me.user.email}</p>
-                  <div className="mt-2 flex items-center gap-2">
-                    <RoleBadge role={me.role} />
-                    <span className="truncate text-[11px] text-ink-faint">{me.organization.name}</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/20 text-xs font-semibold text-accent-400">
+                  {initials(me.user.full_name ?? me.user.email)}
+                </span>
+                <span className="hidden max-w-40 truncate text-xs text-ink sm:block">{me.user.email}</span>
+                <ChevronDown className={cn("h-3.5 w-3.5 text-ink-faint transition-transform", menuOpen && "rotate-180")} />
+              </button>
+              {menuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 animate-scale-in rounded-xl border border-line bg-navy-800 p-1 shadow-2xl"
+                >
+                  <div className="border-b border-line px-3 py-2.5">
+                    <p className="truncate text-sm font-medium text-ink">{me.user.full_name ?? "Signed in"}</p>
+                    <p className="truncate text-xs text-ink-muted">{me.user.email}</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <RoleBadge role={me.role} />
+                      <span className="truncate text-[11px] text-ink-faint">{me.organization.name}</span>
+                    </div>
                   </div>
+                  <Link
+                    href="/settings"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-navy-700/60 hover:text-ink"
+                  >
+                    <User className="h-4 w-4" />
+                    Account settings
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void signOut();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Sign out
+                  </button>
                 </div>
-                <Link
-                  href="/settings"
-                  role="menuitem"
-                  onClick={() => setMenuOpen(false)}
-                  className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-navy-700/60 hover:text-ink"
-                >
-                  <User className="h-4 w-4" />
-                  Account settings
-                </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    void signOut();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-danger/10 hover:text-danger"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Sign out
-                </button>
-              </div>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
+          </>
         ) : status === "loading" ? (
           <div className="skeleton h-8 w-24 rounded-full" />
         ) : (

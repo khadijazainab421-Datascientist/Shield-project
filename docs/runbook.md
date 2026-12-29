@@ -47,8 +47,7 @@ Notes:
 - `next start` serves the rewrites and headers that were resolved when the
   build ran, so `BACKEND_URL` has to be set for `npm run build`, not only for
   `npm start`.
-- There is no Dockerfile and no Compose file in the repository. Running the
-  processes is manual or depends on the owner's service manager. *Owner to set.*
+- `deploy/compose.yaml` runs all of these as containers (Section 14).
 
 ## 2. Development environment
 
@@ -176,8 +175,8 @@ removal writes an audit row.
 ### Organization deletion
 
 1. The owner requests deletion through `DELETE /api/v1/organizations/current`
-   with their password and the organization slug. There is no control for this
-   in the frontend; today the request is an API call.
+   with their password and the organization slug, in the console under
+   Settings → Organization → Delete organization.
 2. One transaction revokes every session of every member, cancels assessments
    that have not finished, sets `deletion_requested_at`, and writes the audit
    row `organization.deletion_requested`. From then on sign-in is refused and
@@ -259,10 +258,9 @@ through the API; the rehearsal compared the row counts, the file checksum, and
 recovery time objectives, where backups are stored, who may read them, and
 whether they are encrypted. Backups contain tenant data and report files.
 
-The roadmap's deletion dialog tells users that existing backups age out under
-the backup rotation in this runbook. This runbook defines no rotation, and the
-dialog is not implemented (`docs/09`, G13). Until the owner sets a rotation, the
-platform cannot make that statement to users.
+The deletion dialog tells users that existing backups are not rewritten and
+expire under the operator's backup rotation. This runbook defines no rotation,
+so the owner has to set one before that statement is true.
 
 ## 8. Retention
 
@@ -390,3 +388,92 @@ SMTP, public DNS, beat, and the frontend production build); a backup or restore
 in production, including a restore over a database that holds data and a restore
 into another cluster; a purge of real data or on the production report volume;
 and a downgrade on a production database.
+
+## 14. Container deployment
+
+`deploy/compose.yaml` runs the platform on one host: `frontend`, `api`,
+`worker-scans` (assessments and the sweep), `worker-reports`, `beat`,
+`postgres`, `redis`, and the one-shot `migrate`. It needs Docker with the Compose
+plugin: Engine 25 and Compose 2.20.2, or later.
+
+```bash
+cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
+# replace every CHANGE_ME value; generate each password with: openssl rand -hex 32
+docker compose -f deploy/compose.yaml up -d --build --wait
+```
+
+`--wait` returns when every service is healthy. `migrate` creates the roles,
+applies the role passwords from `deploy/.env`, and upgrades the schema before the
+API and the workers start; it runs again, without effect, on every later `up`.
+
+**The reverse proxy is yours to provide.** The console listens on
+`127.0.0.1:3000` only. The proxy terminates TLS for the host in `APP_BASE_URL`
+and must **overwrite** `X-Forwarded-For`, because rate limits and audit entries
+use its first value. For nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;   # not $proxy_add_x_forwarded_for
+    proxy_set_header X-Forwarded-Proto https;
+}
+```
+
+| Task | Command (prefix: `docker compose -f deploy/compose.yaml`) |
+|---|---|
+| State and logs | `ps`, `logs --follow api worker-scans` |
+| Operator commands (Section 6) | `exec api python -m app.cli members add …` |
+| Purge deleted organizations | `exec api python -m app.cli organizations purge` |
+| Backup, database first | `exec -T postgres pg_dump -U postgres --format=custom cybershield > cybershield.dump` |
+| Backup, reports second | `exec -T api tar -C /var/lib/cybershield/reports -czf - . > reports.tar.gz` |
+| Upgrade | take a backup, then `up -d --build --wait` |
+
+Restore, into a stack that is running with an empty database:
+
+```bash
+docker compose -f deploy/compose.yaml stop api worker-scans worker-reports beat
+docker compose -f deploy/compose.yaml exec -T postgres \
+  pg_restore -U postgres --clean --if-exists --exit-on-error -d cybershield < cybershield.dump
+docker compose -f deploy/compose.yaml run --rm -T --no-deps api \
+  tar -C /var/lib/cybershield/reports -xzf - < reports.tar.gz
+docker compose -f deploy/compose.yaml up -d --wait
+```
+
+Notes:
+
+- `docker compose down` keeps the data; `down --volumes` deletes the database
+  and every report.
+- Changing `POSTGRES_PASSWORD` in `deploy/.env` does not change it in an existing
+  database: run `ALTER ROLE postgres PASSWORD …` first. The role passwords
+  (`DB_*_PASSWORD`) and `REDIS_PASSWORD` change with the next `up`.
+- The workers' health check proves that a worker can reach the broker and the
+  database, not that it is making progress: Celery's remote control is disabled.
+  The time limits and the sweep cover a stuck task.
+- Run one `beat` only.
+- To use a managed PostgreSQL or Redis, remove those services and set the URLs in
+  the file.
+
+`python3 deploy/smoke_test.py` checks the file on two throwaway Compose projects
+with generated passwords and removes them afterwards. CI runs it.
+
+## 15. Rehearsals that need the owner
+
+Everything that could be verified on disposable containers is automated
+(Sections 13 and 14 and `docs/completion-report.md` Section 12). What follows
+needs a real environment, a real credential, or real data, and none of it has
+been run. Do the steps in this order, on a staging host first.
+
+| # | Rehearsal | Needs | Steps | Passes when |
+|---|---|---|---|---|
+| 1 | Production start | A host, a DNS name, a TLS certificate, the reverse proxy | Section 14 | Every service is healthy; `https://<host>/health/ready` answers `200` with both checks `ok`; the session cookie is `Secure` |
+| 2 | Client address | Step 1, two client networks | Sign in from each; send a forged `X-Forwarded-For` from one; read Settings → Audit log | Each entry shows the real address, and the forged value appears nowhere |
+| 3 | Mail | SMTP credentials with STARTTLS | Register; request a password reset | Both messages arrive outside the sender's domain, and both links work once |
+| 4 | Assessment of a real site | Step 1 and a domain **you own** | Publish the TXT record; verify; run one assessment. Repeat the verification with the HTTP file method | Both methods verify; the assessment completes; the findings agree with `curl -I` and `openssl s_client` |
+| 5 | Backup | The backup location and its credential | The two backup commands of Section 14, from the scheduler that will run them | Both files exist at the backup location and are readable by the intended role only |
+| 6 | Restore | Step 5 and a **separate** host or Compose project | The restore commands of Section 14. Never on the production project | Row counts are equal, a member signs in, a report downloads, `alembic current` is at head |
+| 7 | Purge | Step 6: the **restored copy**, never production first | Delete a test organization in the console; run the purge | Its rows and files are gone, its audit rows stay, and other organizations are unchanged |
+| 8 | Loss of a dependency | Staging | Stop `redis` for a minute, then `postgres`; kill `worker-scans` during an assessment | `/health/ready` answers `503` and recovers without a restart; the assessment ends as `worker_lost` |
+
+Stop and restore the last backup if a step changes data it should not have. The
+existing rehearsal databases (Section 13) are not used by any of these.

@@ -1,0 +1,11 @@
+# Only what the runtime image needs is sent to the builder.
+*
+!requirements.txt
+!alembic.ini
+!app
+!migrations
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.pem
+**/*.key

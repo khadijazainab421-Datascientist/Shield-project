@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Shield, User } from "lucide-react";
+import { Building2, ScrollText, Shield, User } from "lucide-react";
+import { AuditLogCard } from "@/components/settings/audit-log-card";
+import { DeleteOrganizationCard } from "@/components/settings/delete-organization-card";
 import { MembersCard } from "@/components/settings/members-card";
 import { OrganizationForm } from "@/components/settings/organization-form";
 import { PasswordForm } from "@/components/settings/password-form";
@@ -13,16 +15,17 @@ import { PageHeader } from "@/components/ui/page-header";
 import { AuthRequired } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 
-type Tab = "profile" | "security" | "organization";
+type Tab = "profile" | "security" | "organization" | "audit";
 
-const TABS: { id: Tab; label: string; icon: typeof User }[] = [
+const TABS: { id: Tab; label: string; icon: typeof User; permission?: string }[] = [
   { id: "profile", label: "Profile", icon: User },
   { id: "security", label: "Security", icon: Shield },
   { id: "organization", label: "Organization", icon: Building2 },
+  { id: "audit", label: "Audit log", icon: ScrollText, permission: "audit.read" },
 ];
 
 export default function SettingsPage() {
-  const { status, me } = useSession();
+  const { status, me, can } = useSession();
   const [tab, setTab] = useState<Tab>("profile");
 
   return (
@@ -38,8 +41,8 @@ export default function SettingsPage() {
         </Card>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[200px_1fr]">
-          <nav className="flex gap-1 lg:flex-col" aria-label="Settings sections">
-            {TABS.map((item) => {
+          <nav className="flex flex-wrap gap-1 lg:flex-col" aria-label="Settings sections">
+            {TABS.filter((item) => !item.permission || can(item.permission)).map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
@@ -62,7 +65,7 @@ export default function SettingsPage() {
             })}
           </nav>
 
-          <div key={tab} className="animate-fade-in space-y-6">
+          <div key={tab} className="min-w-0 animate-fade-in space-y-6">
             {tab === "profile" ? <ProfileForm /> : null}
             {tab === "security" ? (
               <>
@@ -74,8 +77,10 @@ export default function SettingsPage() {
               <>
                 <OrganizationForm />
                 <MembersCard />
+                <DeleteOrganizationCard />
               </>
             ) : null}
+            {tab === "audit" ? <AuditLogCard /> : null}
           </div>
         </div>
       )}

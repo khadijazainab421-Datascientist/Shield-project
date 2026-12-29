@@ -35,6 +35,7 @@ from app.core.constants import (
 from app.modules.assets.models import Asset, AssetComponent
 from app.modules.audit.models import AuditLog
 from app.modules.findings.models import Finding
+from app.modules.notifications.models import Notification
 from app.modules.scans.models import Scan, ScanScope
 from app.modules.scans.persistence import ScanPlan, ScanTarget
 from app.scanner.checks import GROUP_ORDER
@@ -47,6 +48,7 @@ from app.worker.progress import ScanHeartbeat, ScanProgressSink
 from tests.support.factories import now
 from tests.support.mailer import RecordingMailer
 from tests.support.probes import FakeTxtResolver
+from tests.support.scanner import refusing_connect
 from tests.support.services import BACKEND_ROOT
 from tests.support.worker import (
     RICH_HEADERS,
@@ -62,6 +64,7 @@ from tests.support.worker import (
     scan_notifications,
     scan_row,
     scope_is_released,
+    start_scan,
 )
 
 pytestmark = pytest.mark.integration
@@ -170,6 +173,48 @@ def test_a_scan_runs_against_the_approved_scope_and_stores_what_it_found(
     assert notifications[0].payload["scan_id"] == str(arranged.scan_id)
     assert notifications[0].payload["findings"] == len(findings)
     assert notifications[0].payload["posture_score"] == scan.summary["posture_score"]
+
+
+def test_a_new_critical_finding_is_announced_once(
+    tasks: Any,
+    target: ScanFixture,
+    scans_api: TestClient,
+    mailer: RecordingMailer,
+    resolver: FakeTxtResolver,
+    admin_session: Session,
+    settings: Settings,
+) -> None:
+    """HTTPS is unreachable: a critical finding, announced by the first assessment that reports it only."""
+    arranged = arrange_scan(scans_api, mailer, resolver)
+    dependencies = target.dependencies(connect=refusing_connect())
+    first = arranged.scan_id
+    assert tasks.execute_scan(first, arranged.organization_id, settings=settings, dependencies=dependencies) == (
+        tasks.OUTCOME_COMPLETED
+    )
+    critical = admin_session.scalars(select(Finding).where(Finding.severity == "critical")).one()
+
+    def announced() -> list[Notification]:
+        admin_session.expire_all()
+        return list(admin_session.scalars(select(Notification).where(Notification.type == "critical_finding")))
+
+    (notification,) = announced()
+    assert notification.title == "New critical finding"
+    assert notification.body == f"example.com: {critical.title}."
+    assert notification.user_id == arranged.user_id
+    assert notification.organization_id == arranged.organization_id
+    assert notification.payload == {
+        "scan_id": str(first),
+        "critical_findings": 1,
+        "finding_id": str(critical.id),
+    }
+
+    response = start_scan(scans_api, arranged.assets[0]["id"])
+    assert response.status_code == 201, response.text
+    second = uuid.UUID(response.json()["id"])
+    assert tasks.execute_scan(second, arranged.organization_id, settings=settings, dependencies=dependencies) == (
+        tasks.OUTCOME_COMPLETED
+    )
+    assert len(announced()) == 1
 
 
 def test_the_assessment_covers_every_hostname_of_the_scope_and_stores_the_components(

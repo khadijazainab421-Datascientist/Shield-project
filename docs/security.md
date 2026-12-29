@@ -73,14 +73,19 @@ the append-only log, 8 ownership verification.
 
 ## 5. Deployment requirements
 
-These are requirements for whoever deploys the platform. None of them is
-enforced by an artifact in the repository.
+These are requirements for whoever deploys the platform. `deploy/compose.yaml`
+satisfies items 2, 3, and 5; the others depend on the operator.
 
 1. TLS is terminated by a reverse proxy in front of the API and the Next.js
    server. The application does not serve HTTPS itself.
-2. The worker runs as a non-root user that is not the API's user.
-3. The report directory is a private volume: read-write for the worker,
-   read-only for the API.
+2. Every process runs as a non-root user, and the workers run in containers of
+   their own with only their own database credentials.
+3. The report directory is a private volume, mounted into the API and the report
+   worker only. Both run as the same user and need to write: files are created
+   with mode `0600`, and the API removes the files of a deleted asset. (Earlier
+   versions of this section asked for a different worker user and a read-only
+   mount for the API. With those, no report could be downloaded and no asset
+   with a report could be deleted.)
 4. `TRUSTED_PROXY=true` only behind a proxy that overwrites `X-Forwarded-For`.
    Otherwise the address recorded in audit rows and rate-limit keys is the
    proxy's.
@@ -96,8 +101,9 @@ enforced by an artifact in the repository.
   exist, but nothing in the application calls it. Audit rows, old assessments,
   and report files are never removed on a schedule.
 - **`POST /api/v1/auth/change-password` is not rate limited.**
-- **Process-level separation only.** The worker is a separate process, not a
-  container, and there is no network-level egress rule. A user who verifies a
+- **No network-level egress rule.** The assessment worker's container can open
+  connections to any address; the egress guard in the application is what
+  restricts them. A user who verifies a
   domain they control and points it at a third party's address can still make
   the platform send a small number of benign-looking requests there (roadmap
   risk R2).
@@ -107,8 +113,17 @@ enforced by an artifact in the repository.
   pinned by tag, not by commit SHA; there is no SBOM, no scheduled audit, and
   the npm development dependencies are not audited in CI.
 - **Ownership verification by HTTP file** is unit-tested with an injected
-  resolver and connection function. It has not been exercised end to end,
-  because the test environment has no outbound HTTPS.
+  resolver and connection function, and the browser suite runs the whole flow
+  with a local stand-in for the website. It has not been exercised against a
+  real website.
+- **The application role can write to `alembic_version`.** No code does. A
+  migration that revokes the right is open (`docs/completion-report.md`,
+  Section 6, item 26).
+- **`pillow` 13.0.0, a dependency of ReportLab, has CVE-2026-137940**, for which
+  no fixed release exists. It needs `ImageMath` to run on an untrusted TIFF
+  image; the platform loads no images, so the code is not reachable.
+  `pip-audit --strict` fails until a fixed release is installed or the owner
+  accepts the advisory.
 - **No MFA** (Phase 4) and no invitations (Phase 4).
 - **No security policy file** in the repository.
 

@@ -32,6 +32,11 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # does not turn into a burst of writes.
 TOUCH_INTERVAL_SECONDS = 60
 
+# Reads the interface makes on a timer while a page is merely open (the bell).
+# They are authenticated like any other request but are not activity: counting
+# them would keep an unattended tab signed in past the idle timeout.
+PASSIVE_READS = frozenset({"/api/v1/notifications"})
+
 
 @dataclass(frozen=True)
 class Principal:
@@ -87,7 +92,8 @@ def get_current_principal(
     ):
         raise UnauthorizedError("Your session is no longer valid. Please sign in again.", code="unauthenticated")
 
-    _touch(db, user_session, now)
+    if not (request.method == "GET" and request.url.path in PASSIVE_READS):
+        _touch(db, user_session, now)
     return Principal(user=user, session=user_session, organization=organization, membership=membership)
 
 

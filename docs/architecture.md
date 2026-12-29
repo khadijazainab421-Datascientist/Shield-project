@@ -77,7 +77,7 @@ exception handler per error family, and includes the routers.
 | `findings` | `/api/v1/findings` | Findings, counts, triage, history; also the findings of an assessment and the components of an asset | `findings`, `finding_events`, `asset_components` |
 | `reports` | `/api/v1/reports` | Report requests, listing, download, collection, PDF, private storage, deletion with the asset | `reports` |
 | `dashboard` | `/api/v1/dashboard` | Summary, trends, severity distribution | — |
-| `notifications` | — | Model only. Rows are written; no route reads them | `notifications` |
+| `notifications` | `/api/v1/notifications` | The caller's own feed, read by the bell; rows are written by the ownership check and the worker | `notifications` |
 | `audit` | — | Append-only audit rows, written in the transaction of the change they record | `audit_logs` |
 | `health` | `/`, `/health` | Service index, liveness, readiness | — |
 
@@ -146,7 +146,7 @@ Seventeen tables, created by migration `0001_initial_schema` and changed by
 | `finding_events` | Triage history with actor and note |
 | `asset_components` | Detected technology metadata |
 | `reports` | Status, storage key, size, SHA-256, generator, retention date |
-| `notifications` | User, kind, payload, read state. Written, never read through the API |
+| `notifications` | User, kind, payload, read state. Read and marked through the API by that user only |
 | `audit_logs` | Append-only record: organization id and slug snapshot, actor, action, resource, address, user agent, redacted metadata, source (`api`, `worker`, `cli`, `retention`) |
 | `retention_policy` | The retention periods; readable by the application, writable only by migrations |
 
@@ -322,7 +322,7 @@ Next.js 16 with the App Router, React 19, TypeScript, and Tailwind CSS 4.
 ## 11. Configuration, development, and CI
 
 - **Settings.** Every setting is read from the environment. `.env.example`
-  documents all 97. A relative `REPORT_STORAGE_DIR` is resolved against
+  documents all 99. A relative `REPORT_STORAGE_DIR` is resolved against
   `backend/` so that the API and the worker never resolve it differently. A
   production start refuses the development mail outbox, test-only settings, a
   missing worker database URL, insecure cookies, a non-HTTPS base URL, the
@@ -339,20 +339,36 @@ Next.js 16 with the App Router, React 19, TypeScript, and Tailwind CSS 4.
 - **CI.** `.github/workflows/ci.yml` runs on pushes to `main`, on pull
   requests, and on demand. The backend job runs format, lint, types, tests with
   coverage, and `pip-audit` on both requirements files. The frontend job runs
-  lint, types, tests, build, and `npm audit`.
+  lint, types, tests, build, and `npm audit`. A third job runs the browser suite,
+  and a fourth builds the images and runs `deploy/smoke_test.py`.
 
 ## 12. Deployment topology
 
 The roadmap's production topology is a reverse proxy (Caddy or Nginx) in front
 of the API and the Next.js server, on a Linux VPS with Docker Compose, with the
-official `postgres:16` and `redis:7` images. None of that is in the repository:
-there is no Dockerfile, no Compose file, and no proxy configuration.
+official `postgres:16` and `redis:7` images. `deploy/compose.yaml` is that
+topology without the proxy, which the operator provides.
 
-What exists is the set of process commands (`docs/runbook.md`), the production
-configuration checks, and the requirement that the report directory is a private
-volume, mounted read-write into the worker and read-only into the API. The
-roadmap's requirement that the worker runs as a non-root user is a deployment
-requirement with no artifact in the repository.
+```
+ TLS proxy ──► frontend ──► api ──► postgres, redis ◄── worker-scans ──► targets
+ (operator)    127.0.0.1    │ └──► mail, ownership       worker-reports
+               :3000        └──── report volume ───────────┘   beat
+```
+
+| Network | Members | Reaches the internet |
+|---|---|---|
+| `web` | frontend | yes; carries the published port |
+| `app` (internal) | frontend, api | no |
+| `data` (internal) | api, both workers, beat, migrate, postgres, redis | no |
+| `egress` | api, worker-scans | yes |
+
+One backend image serves the API, the workers, beat, and the one-shot `migrate`
+job that creates the roles and applies the migrations before anything else
+starts. Every container runs as a non-root user on a read-only filesystem, with
+no capabilities. Each holds only the credentials it uses; only `migrate` has the
+owner's. The API and the report worker share one user and the report volume,
+both read-write: report files are private to their owner, and the API removes
+the files of a deleted asset.
 
 ## 13. Differences from the roadmap
 
@@ -363,19 +379,16 @@ requirement with no artifact in the repository.
 | Frontend routes `/scans` and `/findings` | `/website-scans` and `/vulnerabilities` (`docs/07`, D2). The API paths are unchanged |
 | Gate files `test_redirects.py` and `test_rule_catalog.py` | `test_redirect_validation.py` and `test_rules_catalog.py` (`docs/08`, D1) |
 | One verification route | Two: issue a challenge, and attempt a verification (roadmap C7 permits this) |
-| Notifications API and bell; audit-log read API and view | Not implemented. Rows are written; no route reads them |
 | `python -m app.cli retention run` | Not implemented. The purge function, the roles, and their tests exist; nothing calls them |
-| Organization-deletion dialog | The API route and the purge command exist; no page in the frontend calls the route |
 | Optional demo seed | Not implemented. The setting exists and a production start refuses it |
-| Docker Compose for the VPS | Not written |
+| Reverse proxy (Caddy or Nginx) in the Compose file | Provided by the operator; the console is published on the loopback interface |
 | WP8 decision D15: an index on `finding_events` | Not implemented; WP8 has no migration |
-| Playwright as an optional frontend dependency | Not installed; no end-to-end browser suite |
 | `@fontsource/inter` | `@fontsource-variable/inter` |
 
 ## 14. Known limitations
 
-- Process-level separation only: the worker is a separate process, not a
-  container, and there is no network-level egress enforcement (Phase 2).
+- No network-level egress rule limits where the assessment worker connects
+  (Phase 2). The egress guard in the scanner package decides that.
 - A scan cannot be interrupted mid-request; cancellation is noticed between
   check groups.
 - A report whose worker died stays `generating` until the next request for the

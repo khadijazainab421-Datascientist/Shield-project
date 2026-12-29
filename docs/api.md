@@ -1,6 +1,6 @@
 # API
 
-The API has **46 routes**, 43 of them under `/api/v1`. The route tables, the query-parameter table, and the model appendix were generated from the application on 2026-12-12. The OpenAPI document a running instance serves is the machine-readable reference; this document adds the conventions, the authorization matrix, and the rate limits that the OpenAPI document does not carry.
+The API has **50 routes**, 47 of them under `/api/v1`. The route tables, the query-parameter table, and the model appendix were generated from the application on 2026-12-12 and extended with the notification and audit-log routes on 2026-12-29. The OpenAPI document a running instance serves is the machine-readable reference; this document adds the conventions, the authorization matrix, and the rate limits that the OpenAPI document does not carry.
 
 ## Addresses
 
@@ -88,7 +88,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `profile.update` | `viewer` | `GET /auth/me`, `PATCH /auth/me` |
 | `password.change` | `viewer` | `POST /auth/change-password` |
 | `session.revoke` | `viewer` | `POST /auth/logout`, `GET /auth/sessions`, `DELETE /auth/sessions/{session_id}` |
-| `notification.update` | `viewer` | no route in Phase 1 |
+| `notification.update` | `viewer` | `GET /notifications`, `POST /notifications/read-all`, `POST /notifications/{notification_id}/read` |
 | `asset.create` | `analyst` | `POST /assets` |
 | `asset.verify` | `analyst` | `POST /assets/{asset_id}/verify`, `POST /assets/{asset_id}/verify/challenge` |
 | `scan.create` | `analyst` | `POST /scans` |
@@ -97,7 +97,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `report.create` | `analyst` | `POST /reports` |
 | `asset.update` | `admin` | `PATCH /assets/{asset_id}` |
 | `asset.delete` | `admin` | `DELETE /assets/{asset_id}` |
-| `audit.read` | `admin` | no route in Phase 1 |
+| `audit.read` | `admin` | `GET /audit-logs` |
 | `members.manage` | `admin` | no route in Phase 1 |
 | `members.manage_owner` | `owner` | no route in Phase 1 |
 | `organization.update` | `owner` | `PATCH /organizations/current` |
@@ -122,6 +122,8 @@ The client address is the socket peer, unless `TRUSTED_PROXY=true`, in which cas
 | `findings.read.member`, then `findings.read` | member, then organization | `FINDINGS_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 600; `FINDINGS_READ_RATE_LIMIT_PER_HOUR`, 6000 | 1 hour | the six findings read routes: `GET /findings`, `GET /findings/summary`, `GET /findings/{finding_id}`, `GET /findings/{finding_id}/events`, `GET /scans/{scan_id}/findings`, `GET /assets/{asset_id}/components` |
 | `findings.triage.member`, then `findings.triage` | member, then organization | `FINDINGS_TRIAGE_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 120; `FINDINGS_TRIAGE_RATE_LIMIT_PER_HOUR`, 1200 | 1 hour | `PATCH /findings/{finding_id}` |
 | `dashboard.read.member`, then `dashboard.read` | member, then organization | `DASHBOARD_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 1200; `DASHBOARD_READ_RATE_LIMIT_PER_HOUR`, 12000 | 1 hour | the three dashboard routes |
+| `notifications.member` | member | `NOTIFICATIONS_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 1200 | 1 hour | the three notification routes |
+| `audit.read.member` | member | `AUDIT_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 600 | 1 hour | `GET /audit-logs` |
 
 For the member-then-organization buckets the member's own allowance is checked first, so a member who is over it does not use any of the organization's allowance; the organization limit is the ceiling for all members together. The bucket in the `429` says which of the two refused.
 
@@ -231,6 +233,24 @@ Three read routes that share one rate-limit allowance. The summary's `range` app
 | `GET /dashboard/summary` | Read the organization's dashboard summary | `dashboard.read` | `viewer` | — | `200` `DashboardSummaryOut` | — | `range` |
 | `GET /dashboard/trends` | Read the organization's posture trend and assessment history | `dashboard.read` | `viewer` | — | `200` `DashboardTrendsOut` | — | `range` |
 
+### Notifications
+
+Each notification belongs to one member of one organization, and only that member can read or mark it. The kinds are `asset_verified`, `scan_completed`, `scan_failed`, `scan_cancelled`, `critical_finding`, `report_ready`, and `report_failed`; `critical_finding` is written once, when an assessment is the first to report a critical finding. `GET /notifications` is newest first and carries `unread_count` for the whole feed. Marking a notification that is already read changes nothing. The console's bell polls `GET /notifications` once a minute, so that route alone does not count as activity for the idle timeout of the session.
+
+| Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
+|---|---|---|---|---|---|---|---|
+| `GET /notifications` | List the caller's notifications | `notification.update` | `viewer` | — | `200` `NotificationPage` | — | `unread`, `limit`, `offset` |
+| `POST /notifications/read-all` | Mark all of the caller's notifications as read | `notification.update` | `viewer` | required | `200` `NotificationsReadOut` | — | — |
+| `POST /notifications/{notification_id}/read` | Mark one notification as read | `notification.update` | `viewer` | required | `200` `NotificationOut` | — | — |
+
+### Audit log
+
+Read-only, newest first, for the caller's organization. No route writes, changes, or removes an entry. `created_from` is inclusive, `created_to` is exclusive, and both need a time zone.
+
+| Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
+|---|---|---|---|---|---|---|---|
+| `GET /audit-logs` | List the organization's audit log | `audit.read` | `admin` | — | `200` `Page[AuditLogOut]` | — | `action`, `actor_user_id`, `resource_type`, `resource_id`, `created_from`, `created_to`, `limit`, `offset` |
+
 ## Query parameters
 
 `limit` and `offset` are the page parameters of `PageParams` and are accepted by every list route. The other parameters are listed with the description the OpenAPI document gives.
@@ -249,6 +269,14 @@ Three read routes that share one rate-limit allowance. The summary's `range` app
 | `GET /assets/{asset_id}/scans` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /assets/{asset_id}/verifications` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
 | `GET /assets/{asset_id}/verifications` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
+| `GET /audit-logs` | `action` | string (max 80) or null | — | Filter by action, such as `auth.login`. |
+| `GET /audit-logs` | `actor_user_id` | string (uuid) or null | — | Only entries of this user. |
+| `GET /audit-logs` | `resource_type` | string (max 60) or null | — | Filter by resource type. |
+| `GET /audit-logs` | `resource_id` | string (uuid) or null | — | Only entries about this resource. |
+| `GET /audit-logs` | `created_from` | string (date-time) or null | — | Only entries at or after this time. |
+| `GET /audit-logs` | `created_to` | string (date-time) or null | — | Only entries before this time. |
+| `GET /audit-logs` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
+| `GET /audit-logs` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /dashboard/summary` | `range` | enum: `7d`, `30d`, `90d`, `all` | `30d` | The time range: `7d`, `30d` (default), `90d`, or `all`. Boundaries are UTC. |
 | `GET /dashboard/trends` | `range` | enum: `7d`, `30d`, `90d`, `all` | `30d` | The time range: `7d`, `30d` (default), `90d`, or `all`. Boundaries are UTC. |
 | `GET /findings` | `severity` | enum: `critical`, `high`, `medium`, `low`, `info` or null | — | Filter by severity. |
@@ -261,6 +289,9 @@ Three read routes that share one rate-limit allowance. The summary's `range` app
 | `GET /findings/summary` | `asset_id` | string (uuid) or null | — | Narrow the counts to this asset. |
 | `GET /findings/{finding_id}/events` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
 | `GET /findings/{finding_id}/events` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
+| `GET /notifications` | `unread` | boolean or null | — | Only unread (or only read) notifications. |
+| `GET /notifications` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
+| `GET /notifications` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /organizations/current/members` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
 | `GET /organizations/current/members` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /reports` | `scan_id` | string (uuid) or null | — | Only the reports of this assessment. |
@@ -285,7 +316,7 @@ Three read routes that share one rate-limit allowance. The summary's `range` app
 
 ## Models
 
-The 63 schemas of the OpenAPI document, with their fields as the application declares them. `HTTPValidationError` and `ValidationError` are FastAPI's default models for a validation error; the application's own `422` body is the error envelope described above, with the problems in `error.details.errors`.
+The 68 schemas of the OpenAPI document, with their fields as the application declares them. `HTTPValidationError` and `ValidationError` are FastAPI's default models for a validation error; the application's own `422` body is the error envelope described above, with the problems in `error.details.errors`.
 
 ### ActivityItem
 
@@ -376,6 +407,22 @@ The 63 schemas of the OpenAPI document, with their fields as the application dec
 | `attestation_version` | string or null | yes | — |
 | `created_at` | string (date-time) | yes | — |
 | `updated_at` | string (date-time) | yes | — |
+
+### AuditLogOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `id` | string (uuid) | yes | — |
+| `action` | string | yes | — |
+| `actor_user_id` | string (uuid) or null | yes | — |
+| `actor_role` | string or null | yes | — |
+| `resource_type` | string or null | yes | — |
+| `resource_id` | string (uuid) or null | yes | — |
+| `ip_address` | string or null | yes | — |
+| `user_agent` | string or null | yes | — |
+| `metadata` | object | yes | — |
+| `source` | string | yes | — |
+| `created_at` | string (date-time) | yes | — |
 
 ### ChallengeOut
 
@@ -599,6 +646,35 @@ The 63 schemas of the OpenAPI document, with their fields as the application dec
 |---|---|---|---|
 | `message` | string | yes | — |
 
+### NotificationOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `id` | string (uuid) | yes | — |
+| `type` | string | yes | — |
+| `title` | string | yes | — |
+| `body` | string or null | yes | — |
+| `payload` | object | yes | — |
+| `read_at` | string (date-time) or null | yes | — |
+| `created_at` | string (date-time) | yes | — |
+
+### NotificationPage
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `items` | array of `NotificationOut` | yes | — |
+| `total` | integer | yes | — |
+| `limit` | integer | yes | — |
+| `offset` | integer | yes | — |
+| `unread_count` | integer | yes | — |
+
+### NotificationsReadOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `updated` | integer | yes | — |
+| `unread_count` | integer | yes | — |
+
 ### OrganizationOut
 
 | Field | Type | Required | Default |
@@ -623,6 +699,15 @@ The 63 schemas of the OpenAPI document, with their fields as the application dec
 | Field | Type | Required | Default |
 |---|---|---|---|
 | `items` | array of `AssetOut` | yes | — |
+| `total` | integer | yes | — |
+| `limit` | integer | yes | — |
+| `offset` | integer | yes | — |
+
+### Page[AuditLogOut]
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `items` | array of `AuditLogOut` | yes | — |
 | `total` | integer | yes | — |
 | `limit` | integer | yes | — |
 | `offset` | integer | yes | — |
@@ -949,12 +1034,10 @@ Enum: `viewer`, `analyst`, `admin`, `owner`.
 
 ## Deferred routes
 
-The roadmap (`docs/01` §5.5) names routes that Phase 1 does not implement. They are not reserved paths: a request to one of them is a `404`.
+The roadmap (`docs/01` §5.5) names routes that belong to later phases. They are not reserved paths: a request to one of them is a `404`.
 
 | Route | Phase | State |
 |---|---|---|
-| `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | 1 | Not implemented. Notification rows are written for `asset_verified`, `scan_completed`, `scan_failed`, and `scan_cancelled`; no route reads them and the frontend has no bell |
-| `GET /audit-logs` | 1 | Not implemented. The audit log is written and the `audit.read` action exists; no route declares it and there is no Settings view |
 | `/ai/analyze` | 3 | Deferred |
 | Infrastructure and CVE intelligence routes | 2 | Deferred |
 | Monitoring routes; invitations | 4 | Deferred |

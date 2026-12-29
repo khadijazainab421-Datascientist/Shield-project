@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopNav } from "@/components/layout/top-nav";
+import { jsonResponse, mockApi } from "@/test/api-mock";
 import { setLocation } from "@/test/navigation-state";
 import { session, signInAs, signOut } from "@/test/session-state";
 
@@ -32,6 +33,8 @@ function currentLinks(nav: HTMLElement): HTMLElement[] {
 beforeEach(() => {
   setLocation("/");
   signInAs("analyst");
+  // The bell in the top bar reads its feed; it has its own tests.
+  mockApi(() => jsonResponse({ items: [], total: 0, limit: 10, offset: 0, unread_count: 0 }));
 });
 
 describe("the sidebar", () => {

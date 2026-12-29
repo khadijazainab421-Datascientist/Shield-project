@@ -54,6 +54,7 @@ from app.core.logging import get_logger
 from app.db.helpers import rowcount
 from app.modules.assets.models import Asset
 from app.modules.audit.service import record
+from app.modules.findings.models import Finding
 from app.modules.organizations.models import Organization
 from app.modules.scans.models import Scan, ScanScope
 from app.modules.scans.persistence import (
@@ -393,7 +394,31 @@ def _complete_once(plan: ScanPlan, result: ScanResult) -> str:
                 "posture_score": scan.summary["posture_score"],
             },
         )
+        _notify_new_critical_findings(session, plan)
         return OUTCOME_COMPLETED
+
+
+def _notify_new_critical_findings(session: Session, plan: ScanPlan) -> None:
+    """One further notification when this assessment is the first to report a critical finding."""
+    findings = session.execute(
+        select(Finding.id, Finding.title)
+        .where(
+            Finding.organization_id == plan.organization_id,
+            Finding.first_scan_id == plan.scan_id,
+            Finding.severity == "critical",
+        )
+        .order_by(Finding.title)
+    ).all()
+    if not findings:
+        return
+    payload: dict[str, Any] = {"scan_id": plan.scan_id, "critical_findings": len(findings)}
+    if len(findings) == 1:
+        payload["finding_id"] = findings[0].id
+        title, body = "New critical finding", f"{plan.primary_hostname}: {findings[0].title}."
+    else:
+        title = "New critical findings"
+        body = f"The assessment of {plan.primary_hostname} reported {len(findings)} new critical findings."
+    notify(session, plan, kind="critical_finding", title=title, body=body, payload=payload)
 
 
 def complete_scan(plan: ScanPlan, result: ScanResult) -> str:

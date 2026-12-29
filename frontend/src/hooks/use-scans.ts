@@ -41,10 +41,12 @@ export function useScan(scanId: string, enabled: boolean) {
 }
 
 /** The findings whose most recent observation is the assessment. */
-export function useScanFindings(scanId: string, page: PagePosition, enabled: boolean) {
+export function useScanFindings(scanId: string, page: PagePosition, active: boolean, enabled: boolean) {
   return useAsync<Page<FindingSummaryOut>>(
     (signal) => scansApi.findings(scanId, { limit: page.limit, offset: page.offset }, signal),
-    [scanId, page.limit, page.offset],
+    // The worker stores the findings when the assessment ends, so a list that
+    // was read while it was active is read again at that point.
+    [scanId, page.limit, page.offset, active],
     enabled,
     { keepPreviousData: true },
   );

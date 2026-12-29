@@ -6,6 +6,11 @@ node_modules/
 out/
 build/
 
+# browser tests
+/e2e/.state/
+/test-results/
+/playwright-report/
+
 # local environment
 .env
 .env*.local
