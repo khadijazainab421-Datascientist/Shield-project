@@ -112,7 +112,7 @@ the application cannot verify them.
 |---|---|
 | `DATABASE_URL` | The application role (`cybershield_app`), not the table owner |
 | `MIGRATION_DATABASE_URL` | The table owner. Used only by `alembic` and `db bootstrap` |
-| `RETENTION_DATABASE_URL` | The retention role. No code reads it |
+| `RETENTION_DATABASE_URL` | The retention role. Only `retention run` reads it (Section 8) |
 | `DB_APP_PASSWORD`, `DB_WORKER_PASSWORD`, `DB_RETENTION_PASSWORD` | Given to the roles by `db bootstrap` |
 | `REPORT_STORAGE_DIR` | An absolute path on the private report volume. A relative path is resolved against `backend/` |
 | `TRUSTED_PROXY` | `true` only behind a proxy that overwrites `X-Forwarded-For` |
@@ -167,6 +167,7 @@ change, and require a typed `yes`; shell access alone is not authorization.
 | `python -m app.cli members add <email> --org <slug> --role <role>` | Adds an existing user to an organization. *Run here (`--help`)* |
 | `python -m app.cli members set-role <email> --org <slug> --role <role>` | Changes a member's role. *Run here (`--help`)* |
 | `python -m app.cli members remove <email> --org <slug>` | Removes a member. *Run here (`--help`)* |
+| `python -m app.cli retention run` | Removes assessments and audit entries past their retention period (Section 8) |
 | `python -m app.cli organizations purge` | Removes the data of every organization whose owner requested deletion. *Run here (`--help`); rehearsed on an isolated database (Section 13)* |
 
 Roles are `owner`, `admin`, `analyst`, and `viewer`. Every add, role change, and
@@ -264,34 +265,43 @@ so the owner has to set one before that statement is true.
 
 ## 8. Retention
 
-**The retention command of the roadmap does not exist.**
-`python -m app.cli retention run` is not implemented, so the daily cron the
-roadmap asks this runbook to document has nothing to run. No procedure is
-documented here in its place (WP12 decision D3(d)).
+`python -m app.cli retention run` removes what is past its retention period. Run
+it once a day. Nothing in the application starts it.
 
-What exists:
+| Data | Period | Removed |
+|---|---|---|
+| Assessments | `SCAN_RETENTION_MONTHS` (12), read at run time, counted from the end of the assessment | The assessment, its jobs, scope, and reports with their files, and the findings and components it was the last to observe. A finding that a newer assessment observed again stays. An assessment that is queued or running is never removed |
+| Audit entries | `retention_policy.audit_months` (24), stored by the first migration from `AUDIT_RETENTION_MONTHS` | Every older entry, by `audit_retention_purge` |
+| Ownership challenges | Their own expiry | Nothing; an unused one is marked `expired` |
 
-- the `retention_policy` table, seeded with an audit retention of 24 months;
-- the `audit_retention_purge(batch_limit)` function, which deletes audit rows
-  older than the policy cutoff in batches and writes its own audit row in the
-  same transaction;
-- the `audit_purger` (no login) and `audit_retention` roles, and the tests that
-  prove the application role cannot use them
-  (`tests/audit/test_audit_retention.py`);
-- the settings `RETENTION_DATABASE_URL`, `DB_RETENTION_PASSWORD`,
-  `AUDIT_PURGE_BATCH_SIZE`, and `SCAN_RETENTION_MONTHS`.
+**The removal is final.** Before the first run on an existing database, take a
+backup (Section 7), and tell the members which assessments they are about to lose.
 
-What does not exist:
+With Compose, from the scheduler of the host, for example in root's crontab:
 
-- any caller of the purge function;
-- the removal of assessments, evidence, and report files older than
-  `SCAN_RETENTION_MONTHS` (12 months). The setting only fills
-  `reports.retention_until`;
-- the marking of expired verification challenges as expired.
+```
+37 2 * * * docker compose -f /opt/cybershield/deploy/compose.yaml run --rm -T retention
+```
 
-Consequence: nothing is deleted on a schedule. Audit rows older than 24 months
-remain, and storage grows with every assessment and report. Implementing the
-command is a decision for the owner.
+Without Compose, run it from `backend/` as the user of the API, because it removes
+report files, with the environment of the API and `RETENTION_DATABASE_URL`. Do
+not give that URL to the API or the workers.
+
+- **Result.** It prints what it removed for each organization. The exit status is
+  `0`, `1` when a part failed, and `2` when `RETENTION_DATABASE_URL` is missing.
+  Have the scheduler report anything but `0`.
+- **After a failure, run it again.** Work is committed in batches. A report file
+  that cannot be removed keeps its batch in the database and stops that
+  organization only.
+- **Records.** Each batch writes `retention.assessments_removed` to the audit log
+  of the organization, or `audit.retention_purge`, which belongs to no
+  organization, in the same transaction as the removal.
+- **Changing the audit period** of an existing database takes a migration that
+  updates `retention_policy`. The command warns when the setting and the stored
+  policy differ, and the stored policy applies.
+- **Not removed:** deleted assets, verification records, notifications, and user
+  accounts. The plan names no period for the last two. The host name of a
+  deleted asset stays until its organization is purged.
 
 ## 9. Logs and monitoring
 
@@ -356,8 +366,7 @@ downgrade. *Not verified in production:* a downgrade on a production database.
 ## 12. Not in this runbook
 
 Deployment automation, TLS certificates, secret management, monitoring and
-alerting, on-call, capacity planning, the backup schedule and rotation, and the
-retention schedule. Each is *owner to set* or a later phase.
+alerting, on-call, capacity planning, and the backup schedule and rotation. Each is *owner to set* or a later phase.
 
 ## 13. Rehearsal record
 
@@ -424,6 +433,7 @@ location / {
 |---|---|
 | State and logs | `ps`, `logs --follow api worker-scans` |
 | Operator commands (Section 6) | `exec api python -m app.cli members add …` |
+| Daily retention (Section 8) | `run --rm -T retention` |
 | Purge deleted organizations | `exec api python -m app.cli organizations purge` |
 | Backup, database first | `exec -T postgres pg_dump -U postgres --format=custom cybershield > cybershield.dump` |
 | Backup, reports second | `exec -T api tar -C /var/lib/cybershield/reports -czf - . > reports.tar.gz` |
@@ -473,7 +483,8 @@ been run. Do the steps in this order, on a staging host first.
 | 5 | Backup | The backup location and its credential | The two backup commands of Section 14, from the scheduler that will run them | Both files exist at the backup location and are readable by the intended role only |
 | 6 | Restore | Step 5 and a **separate** host or Compose project | The restore commands of Section 14. Never on the production project | Row counts are equal, a member signs in, a report downloads, `alembic current` is at head |
 | 7 | Purge | Step 6: the **restored copy**, never production first | Delete a test organization in the console; run the purge | Its rows and files are gone, its audit rows stay, and other organizations are unchanged |
-| 8 | Loss of a dependency | Staging | Stop `redis` for a minute, then `postgres`; kill `worker-scans` during an assessment | `/health/ready` answers `503` and recovers without a restart; the assessment ends as `worker_lost` |
+| 8 | Retention | Step 6: the **restored copy**, never production first | Run the retention command of Section 8 twice | The first run removes only assessments and audit entries past their period; the second removes nothing; recent reports still download |
+| 9 | Loss of a dependency | Staging | Stop `redis` for a minute, then `postgres`; kill `worker-scans` during an assessment | `/health/ready` answers `503` and recovers without a restart; the assessment ends as `worker_lost` |
 
 Stop and restore the last backup if a step changes data it should not have. The
 existing rehearsal databases (Section 13) are not used by any of these.

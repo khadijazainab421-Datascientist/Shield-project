@@ -7,6 +7,7 @@
     python -m app.cli members remove <email> --org <slug>
     python -m app.cli users create <email> [--full-name <name>]
     python -m app.cli organizations purge
+    python -m app.cli retention run
 
 The command line is a local process on the server. It is not mounted on any
 HTTP route and has no network listener (plan Section 5.3). The membership and
@@ -204,6 +205,58 @@ def _cmd_organizations_purge(_: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_retention_run(_: argparse.Namespace) -> int:
+    """Remove assessments and audit entries that are older than their retention period."""
+    from sqlalchemy import select
+    from sqlalchemy.exc import DBAPIError
+
+    from app.db.session import admin_session_scope, session_scope
+    from app.modules.audit.models import RetentionPolicy
+    from app.modules.audit.retention import purge_audit_logs
+    from app.modules.reports.storage import build_report_storage
+    from app.modules.scans.retention import run_retention
+
+    settings = get_settings()
+    if not settings.RETENTION_DATABASE_URL:
+        print("RETENTION_DATABASE_URL is required: the connection of the retention role.", file=sys.stderr)
+        return 2
+
+    with session_scope() as session:
+        audit_months = session.scalar(select(RetentionPolicy.audit_months))
+        session.rollback()
+        results = run_retention(session, months=settings.SCAN_RETENTION_MONTHS, storage=build_report_storage(settings))
+    failed = False
+    print(f"Assessments older than {settings.SCAN_RETENTION_MONTHS} months:")
+    for result in results:
+        counts = [f"{table} {count}" for table, count in result.removed.items() if count]
+        if result.challenges_expired:
+            counts.append(f"challenges expired {result.challenges_expired}")
+        if counts:
+            print(f"  {result.slug} ({result.organization_id}): {', '.join(counts)}")
+        if result.failed:
+            failed = True
+            print(f"  {result.slug} ({result.organization_id}): stopped by an error; see the log", file=sys.stderr)
+    if not any(result.removed for result in results):
+        print("  none removed")
+
+    # The database takes the audit period from the policy that the first
+    # migration stored, not from the environment.
+    if audit_months != settings.AUDIT_RETENTION_MONTHS:
+        print(
+            f"Warning: AUDIT_RETENTION_MONTHS is {settings.AUDIT_RETENTION_MONTHS}, but the stored policy is "
+            f"{audit_months} months. The stored policy applies.",
+            file=sys.stderr,
+        )
+    try:
+        with admin_session_scope(settings.RETENTION_DATABASE_URL) as session:
+            removed = purge_audit_logs(session, batch_size=settings.AUDIT_PURGE_BATCH_SIZE)
+    except DBAPIError as exc:
+        print(f"The audit purge failed: {str(exc.orig).splitlines()[0]}", file=sys.stderr)
+        return 1
+    print(f"Audit entries older than {audit_months} months: {removed} removed")
+    return 1 if failed else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="CyberShield operator commands")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -247,6 +300,13 @@ def build_parser() -> argparse.ArgumentParser:
         "purge", help="Remove the data of organizations whose owner requested deletion"
     )
     purge_command.set_defaults(handler=_cmd_organizations_purge)
+
+    retention_parser = subparsers.add_parser("retention", help="Retention periods")
+    retention_subparsers = retention_parser.add_subparsers(dest="retention_command", required=True)
+    run_command = retention_subparsers.add_parser(
+        "run", help="Remove assessments and audit entries older than their retention period"
+    )
+    run_command.set_defaults(handler=_cmd_retention_run)
 
     return parser
 

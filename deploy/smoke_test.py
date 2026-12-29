@@ -314,6 +314,21 @@ def restore_into(source: Stack, target: Stack, account: dict, expected: dict) ->
     check("deleting the asset removes its report file", report_files(target) == 0)
 
 
+def check_retention(stack: Stack) -> None:
+    """The retention job removes an old assessment and an old audit entry, and its file."""
+    stack.sql(
+        "UPDATE scans SET finished_at = now() - interval '13 months';"
+        "INSERT INTO audit_logs (action, metadata, created_at) VALUES ('smoke.old', '{}', now() - interval '25 months')"
+    )
+    before = report_files(stack)
+    output = stack.compose("run", "--rm", "-T", "retention").decode()
+    left = stack.sql("SELECT (SELECT count(*) FROM scans) + (SELECT count(*) FROM reports)").strip()
+    check("retention: the old assessment, its report, and the file are gone", (before, left) == (1, "0"), output)
+    check("retention: no report file is left", report_files(stack) == 0)
+    old = stack.sql("SELECT count(*) FROM audit_logs WHERE action = 'smoke.old'").strip()
+    check("retention: the old audit entry is gone", old == "0" and "1 removed" in output, output)
+
+
 def check_secrets(stacks: list[Stack], account: dict) -> None:
     for stack in stacks:
         logs = stack.compose("logs", *SERVICES, "migrate").decode()
@@ -347,6 +362,7 @@ def main() -> int:
             check_containers(stacks[0])
             expected = exercise_application(stacks[0], Browser(stacks[0].port, "203.0.113.7"), account)
             restore_into(stacks[0], stacks[1], account, expected)
+            check_retention(stacks[0])
             check_secrets(stacks, account)
         except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, ValueError) as error:
             check("smoke test ran to the end", False, str(error))

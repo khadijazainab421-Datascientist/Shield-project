@@ -18,6 +18,11 @@ AUDIT_PURGE_BATCH_DEFAULT = 10_000
 # and run again.
 ORGANIZATION_PURGE_BATCH_SIZE = 1000
 
+# --- Assessment retention (plan Section 5.3) -----------------------------------
+# Old assessments removed per transaction by `retention run`, each with its
+# findings, jobs, and reports.
+SCAN_RETENTION_BATCH_SIZE = 100
+
 # --- Ownership verification (plan Section 5.3) --------------------------------
 DNS_CHALLENGE_LABEL = "_cybershield-challenge"
 VERIFICATION_VALUE_PREFIX = "cybershield-verification="

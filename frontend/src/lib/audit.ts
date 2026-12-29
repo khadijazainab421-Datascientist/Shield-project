@@ -31,6 +31,7 @@ export const auditActionLabels: Record<string, string> = {
   "report.generated": "Report generated",
   "report.missing": "Report file missing",
   "report.requested": "Report requested",
+  "retention.assessments_removed": "Old assessments removed",
   "scan.cancel_requested": "Assessment cancellation requested",
   "scan.cancelled": "Assessment cancelled",
   "scan.completed": "Assessment completed",

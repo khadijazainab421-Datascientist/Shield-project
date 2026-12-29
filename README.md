@@ -16,11 +16,9 @@ Phase 1 (work packages WP0 to WP12) is implemented and tested, together with the
 notification bell, the audit-log view, the organization-deletion dialog, the
 container deployment, and the browser tests that followed it.
 
-The following Phase 1 items of the roadmap are **not in this repository**:
-
-- the retention command (`python -m app.cli retention run`), so nothing removes
-  old assessments, report files, or audit rows;
-- the optional demo seed.
+The optional demo seed of the roadmap is **not in this repository**. Old
+assessments, reports, and audit entries are removed by a command that the
+operator schedules (`docs/runbook.md`, Section 8).
 
 The manual acceptance run on a domain the owner controls has not been done.
 `docs/completion-report.md` lists every incomplete or unverified item with its
