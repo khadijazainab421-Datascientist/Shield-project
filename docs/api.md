@@ -309,7 +309,7 @@ Read-only, newest first, for the caller's organization. No route writes, changes
 - `FindingOut.evidence` is the structured evidence the check captured. It is redacted and size-bounded before it is stored, and it is rendered as text, never as markup.
 - `FindingOut.references` holds the rule's references as `{name, url}` objects.
 - `ScanDetailOut.configuration` is the assessment's configuration as stored when it was created: the hostnames, the asset ids, and the limits (base and extra-host timeouts, maximum redirects, maximum body size). `summary` is the stored result (rule catalog version, start and end, duration, request counts, per-host outcome, finding counts, and the posture score); `observations` is a bounded list (at most 500 entries and 256 KiB; when entries are dropped, a final `truncated` entry says how many).
-- `ReportOut` never includes the storage key. `retention_until` is recorded but not enforced.
+- `ReportOut` never includes the storage key. `retention_until` is when the operator's retention command removes the report with its assessment. It is recorded when the report is requested; the command applies the period configured when it runs.
 - `ChallengeOut.value` is the only place the challenge value is ever returned. `VerificationOut` has neither the value nor its hash.
 - `MeOut.permissions` is the list of action codes the caller's role may perform. The frontend uses it to hide controls; the API enforces the same matrix on every request.
 

@@ -28,6 +28,9 @@ x-app-environment: &app-environment
   DATABASE_URL: postgresql+psycopg://cybershield_app@postgres:5432/cybershield
   WORKER_DATABASE_URL: postgresql+psycopg://cybershield_worker@postgres:5432/cybershield
   REDIS_URL: redis://:${REDIS_PASSWORD:?set a generated password}@redis:6379/0
+  # `migrate` stores the audit period when it creates the schema; the rest is read at run time.
+  AUDIT_RETENTION_MONTHS: ${AUDIT_RETENTION_MONTHS:-24}
+  SCAN_RETENTION_MONTHS: ${SCAN_RETENTION_MONTHS:-12}
 
 x-hardening: &hardening
   read_only: true
@@ -136,6 +139,23 @@ services:
       timeout: 5s
       retries: 4
       start_period: 30s
+
+  # Removes assessments and audit entries past their retention period, then exits.
+  # `up` does not start it: run it daily from the host's scheduler (docs/runbook.md,
+  # Section 8). The only service that holds the retention role's password.
+  retention:
+    <<: *app
+    profiles: [retention]
+    restart: "no"
+    command: [python, -m, app.cli, retention, run]
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql+psycopg://cybershield_app:${DB_APP_PASSWORD:?}@postgres:5432/cybershield
+      RETENTION_DATABASE_URL: postgresql+psycopg://audit_retention:${DB_RETENTION_PASSWORD:?}@postgres:5432/cybershield
+    volumes: ["reports:/var/lib/cybershield/reports"]
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
 
   # Assessments and the stale-scan sweep. The only worker that reaches the internet.
   worker-scans:

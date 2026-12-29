@@ -175,7 +175,7 @@ role is missing. None is a superuser and none may bypass row-level security.
 | `cybershield_app` | yes | API, CLI | Read and write the tenant tables; `SELECT`, `INSERT` on `audit_logs`; no `UPDATE`, `DELETE`, or `TRUNCATE` there; no `EXECUTE` on the purge function; read-only on `retention_policy` |
 | `cybershield_worker` | yes | Celery worker | `SELECT` on `organizations`, `assets`; `SELECT`, `INSERT` on `scan_jobs`, `asset_components`, `findings`, `finding_events`, `notifications`, `audit_logs`; `SELECT`, `UPDATE` on `scans`, `scan_scope`, `reports`; never `DELETE`; no access to `users` |
 | `audit_purger` | no | Owns `audit_retention_purge` | `SELECT`, `INSERT`, `DELETE` on `audit_logs`; `SELECT` on `retention_policy` |
-| `audit_retention` | yes | No code today | `EXECUTE` on `audit_retention_purge`; no direct table access |
+| `audit_retention` | yes | `retention run` only | `EXECUTE` on `audit_retention_purge`; no direct table access |
 
 Alembic and `db bootstrap` connect as the migration role
 (`MIGRATION_DATABASE_URL`), a superuser in development.
@@ -379,7 +379,6 @@ the files of a deleted asset.
 | Frontend routes `/scans` and `/findings` | `/website-scans` and `/vulnerabilities` (`docs/07`, D2). The API paths are unchanged |
 | Gate files `test_redirects.py` and `test_rule_catalog.py` | `test_redirect_validation.py` and `test_rules_catalog.py` (`docs/08`, D1) |
 | One verification route | Two: issue a challenge, and attempt a verification (roadmap C7 permits this) |
-| `python -m app.cli retention run` | Not implemented. The purge function, the roles, and their tests exist; nothing calls them |
 | Optional demo seed | Not implemented. The setting exists and a production start refuses it |
 | Reverse proxy (Caddy or Nginx) in the Compose file | Provided by the operator; the console is published on the loopback interface |
 | WP8 decision D15: an index on `finding_events` | Not implemented; WP8 has no migration |
@@ -393,8 +392,8 @@ the files of a deleted asset.
   check groups.
 - A report whose worker died stays `generating` until the next request for the
   same assessment. No sweep looks for it.
-- Nothing expires a report or an old assessment. `retention_until` is recorded
-  and never enforced.
+- Retention runs when the operator's scheduler runs it (`docs/runbook.md`,
+  Section 8). A scheduled job inside the platform is Phase 4.
 - The findings of an assessment are not a snapshot: the list shows the findings
   whose most recent observation is that assessment, so a finding that a later
   assessment observed again is no longer listed under the earlier one.

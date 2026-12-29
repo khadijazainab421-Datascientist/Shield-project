@@ -1119,3 +1119,36 @@ Both were approved on 2026-12-29, after commit `397447e`.
 Results with both changes: 1,848 backend tests (748, 380, 398, and 322), 291
 frontend tests, and 9 browser tests passed; `ruff` and `mypy` were clean, and
 both `pip-audit` commands passed with one advisory ignored.
+
+## 13. Addendum: the retention command
+
+Added on 2026-12-29, on top of `f3d1148`. PKG-1 and PKG-2 were not available, and
+the owner asked for them to be written again from the plan (`docs/01` §5.3).
+
+**Item 3 of Section 6 and acceptance criterion 14 are met.**
+`python -m app.cli retention run` removes assessments past
+`SCAN_RETENTION_MONTHS` as the application role, marks expired challenges, and
+purges audit entries past the stored policy as the retention role.
+`docs/runbook.md` Section 8 describes it, and the `retention` service of
+`deploy/compose.yaml` runs it. It needs no migration, so `0005` is still free.
+
+| Check | Result |
+|---|---|
+| Backend suite | 1,860 passed (748, 380, 398, and 334); 12 of them are new, in `tests/scans/test_scan_retention.py` |
+| Frontend suite | 291 passed |
+| `ruff`, `mypy`, `eslint`, `tsc` | Clean |
+| `deploy/smoke_test.py` on rebuilt images | 47 checks passed, 3 of them for retention |
+
+The two tests of a run that overlaps a worker were confirmed to fail when the
+row locks are removed.
+
+Open:
+
+- The command has not been run on real data. `docs/runbook.md` Section 15 has the
+  rehearsal, and the operator has to schedule it.
+- `docs/01` §5.3 also says that verification records follow the retention of
+  their asset, but its description of the command does not include them. They are
+  kept until the organization is purged.
+- `findings.last_scan_id` has no index (`docs/04`). It would make the removal
+  faster in a very large organization, and it needs a migration.
+- Item 26 (`alembic_version`) no longer waits for another migration.

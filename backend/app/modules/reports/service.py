@@ -180,7 +180,8 @@ def create_report(
     # The assessment row is locked so that two requests for the same assessment
     # are applied one after the other: the second one sees the report the first
     # one created and is refused while it is in progress.
-    session.execute(select(Scan.id).where(Scan.id == scan.id).with_for_update()).scalar_one()
+    if session.scalar(select(Scan.id).where(Scan.id == scan.id).with_for_update()) is None:
+        raise NotFoundError("Assessment not found.")  # retention removed it since it was read
     if scan.status != "completed":
         raise ConflictError(_SCAN_NOT_COMPLETED, code="scan_not_completed", details={"status": scan.status})
     now = utcnow()
