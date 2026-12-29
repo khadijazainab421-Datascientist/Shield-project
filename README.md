@@ -22,9 +22,6 @@ The following Phase 1 items of the roadmap are **not in this repository**:
   old assessments, report files, or audit rows;
 - the optional demo seed.
 
-The hardening proposal to rate-limit `POST /api/v1/auth/change-password` was not
-approved.
-
 The manual acceptance run on a domain the owner controls has not been done.
 `docs/completion-report.md` lists every incomplete or unverified item with its
 reason.
@@ -116,8 +113,8 @@ Backend, from `backend/`:
 ./.venv/bin/ruff check app tools migrations tests
 ./.venv/bin/mypy
 ./.venv/bin/alembic check
-./.venv/bin/pip-audit -r requirements.txt --strict
-./.venv/bin/pip-audit -r requirements-dev.txt --strict
+./.venv/bin/pip-audit -r requirements.txt --strict --ignore-vuln CVE-2026-137940
+./.venv/bin/pip-audit -r requirements-dev.txt --strict --ignore-vuln CVE-2026-137940
 ```
 
 The test suite starts its own PostgreSQL and Redis unless

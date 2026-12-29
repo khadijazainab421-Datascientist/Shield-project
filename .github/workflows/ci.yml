@@ -100,13 +100,17 @@ jobs:
       - name: Tests
         run: pytest -q --cov=app --cov-report=term-missing:skip-covered
 
+      # CVE-2026-137940 (pillow, through reportlab) has no fixed release. It is a
+      # crash in ImageMath on an untrusted image; neither the application nor
+      # reportlab calls ImageMath. Accepted by the owner on 2026-12-29: remove the
+      # exception, here and below, when a fixed release exists.
       - name: Supply chain
-        run: pip-audit -r requirements.txt --strict
+        run: pip-audit -r requirements.txt --strict --ignore-vuln CVE-2026-137940
 
       # The test and tooling dependencies are installed by this job, so they
       # are audited here too (WP11, decision D5(a)).
       - name: Supply chain (development)
-        run: pip-audit -r requirements-dev.txt --strict
+        run: pip-audit -r requirements-dev.txt --strict --ignore-vuln CVE-2026-137940
 
   frontend:
     name: Frontend (lint, types, tests, build, audit)

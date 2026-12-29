@@ -322,7 +322,7 @@ Next.js 16 with the App Router, React 19, TypeScript, and Tailwind CSS 4.
 ## 11. Configuration, development, and CI
 
 - **Settings.** Every setting is read from the environment. `.env.example`
-  documents all 99. A relative `REPORT_STORAGE_DIR` is resolved against
+  documents all 100. A relative `REPORT_STORAGE_DIR` is resolved against
   `backend/` so that the API and the worker never resolve it differently. A
   production start refuses the development mail outbox, test-only settings, a
   missing worker database URL, insecure cookies, a non-HTTPS base URL, the

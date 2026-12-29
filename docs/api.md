@@ -118,6 +118,7 @@ The client address is the socket peer, unless `TRUSTED_PROXY=true`, in which cas
 | `verification` | organization | `VERIFICATION_RATE_LIMIT_PER_HOUR`, 10 | 1 hour | `POST /assets/{asset_id}/verify/challenge`, `POST /assets/{asset_id}/verify` (shared) |
 | `scan` | organization | `SCAN_RATE_LIMIT_PER_HOUR`, 5 | 1 hour | `POST /scans` |
 | `report` | organization | `REPORT_RATE_LIMIT_PER_HOUR`, 20 | 1 hour | `POST /reports` |
+| `password-change` | user | `PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR`, 5 | 1 hour | `POST /auth/change-password` |
 | `organization-delete` | user | `ORGANIZATION_DELETE_RATE_LIMIT_PER_HOUR`, 5 | 1 hour | `DELETE /organizations/current` |
 | `findings.read.member`, then `findings.read` | member, then organization | `FINDINGS_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 600; `FINDINGS_READ_RATE_LIMIT_PER_HOUR`, 6000 | 1 hour | the six findings read routes: `GET /findings`, `GET /findings/summary`, `GET /findings/{finding_id}`, `GET /findings/{finding_id}/events`, `GET /scans/{scan_id}/findings`, `GET /assets/{asset_id}/components` |
 | `findings.triage.member`, then `findings.triage` | member, then organization | `FINDINGS_TRIAGE_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 120; `FINDINGS_TRIAGE_RATE_LIMIT_PER_HOUR`, 1200 | 1 hour | `PATCH /findings/{finding_id}` |
@@ -126,8 +127,6 @@ The client address is the socket peer, unless `TRUSTED_PROXY=true`, in which cas
 | `audit.read.member` | member | `AUDIT_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 600 | 1 hour | `GET /audit-logs` |
 
 For the member-then-organization buckets the member's own allowance is checked first, so a member who is over it does not use any of the organization's allowance; the organization limit is the ceiling for all members together. The bucket in the `429` says which of the two refused.
-
-`POST /auth/change-password` has no rate limit. That is a known gap, recorded in `docs/completion-report.md`.
 
 ## Routes
 

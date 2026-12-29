@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -108,7 +108,37 @@ def test_change_password_rejects_bad_input(
     assert user is not None
     admin_session.refresh(user)
     assert user.password_changed_at is None
-    assert admin_session.scalar(select(func.count()).select_from(AuditLog)) == 1  # registration only
+    # Nothing is audited but the registration and, when the password was wrong, the refusal.
+    expected = ["auth.password_change_failed"] if code == "invalid_password" else []
+    assert sorted(admin_session.scalars(select(AuditLog.action)).all()) == [*expected, "auth.register"]
+
+
+def test_password_change_attempts_are_rate_limited_and_audited(
+    client: TestClient, admin_session: Session, settings: Settings
+) -> None:
+    body = sign_in(client)
+    wrong = {"current_password": "not the current password", "new_password": NEW_PASSWORD}
+    for _ in range(settings.PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR):
+        response = client.post(CHANGE_PASSWORD_URL, json=wrong, headers=csrf(client))
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "invalid_password"
+
+    # Even the correct password is refused while the limit lasts.
+    right = {"current_password": STRONG_PASSWORD, "new_password": NEW_PASSWORD}
+    limited = client.post(CHANGE_PASSWORD_URL, json=right, headers=csrf(client))
+    assert limited.status_code == 429
+    assert limited.json()["error"]["details"]["bucket"] == "password-change"
+    assert int(limited.headers["retry-after"]) >= 1
+
+    denials = admin_session.scalars(select(AuditLog).where(AuditLog.action == "auth.password_change_failed")).all()
+    assert len(denials) == settings.PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR
+    assert {str(row.actor_user_id) for row in denials} == {body["user"]["id"]}
+    assert denials[0].meta == {"reason": "invalid_password"}
+
+    # The limit belongs to the user: another account is not affected.
+    client.cookies.clear()
+    sign_in(client)
+    assert client.post(CHANGE_PASSWORD_URL, json=right, headers=csrf(client)).status_code == 200
 
 
 def test_password_reset_flow(client: TestClient, admin_session: Session, mailer: RecordingMailer) -> None:

@@ -176,9 +176,10 @@ class Settings(BaseSettings):
     # (60 requests per hour and open tab).
     NOTIFICATIONS_RATE_LIMIT_PER_MEMBER_PER_HOUR: int = Field(default=1200, ge=1, le=100_000)
     AUDIT_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR: int = Field(default=600, ge=1, le=100_000)
-    # Failed deletion confirmations are the only way to guess an owner's
-    # password with a stolen session, so they are limited per user.
+    # Both routes confirm the user's password, so a stolen session could be used
+    # to guess it there. Each is limited per user.
     ORGANIZATION_DELETE_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
+    PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR: int = Field(default=5, ge=1, le=1000)
 
     # --- Egress ------------------------------------------------------------------------------
     EGRESS_ALLOW_LOOPBACK_FOR_TESTS: bool = False

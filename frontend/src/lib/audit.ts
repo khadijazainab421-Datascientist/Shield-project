@@ -11,6 +11,7 @@ export const auditActionLabels: Record<string, string> = {
   "auth.login": "Signed in",
   "auth.login_failed": "Sign-in failed",
   "auth.logout": "Signed out",
+  "auth.password_change_failed": "Password change failed",
   "auth.password_changed": "Password changed",
   "auth.password_reset": "Password reset",
   "auth.password_reset_requested": "Password reset requested",

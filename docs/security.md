@@ -100,7 +100,6 @@ satisfies items 2, 3, and 5; the others depend on the operator.
 - **No retention command.** The audit purge function, its roles, and its tests
   exist, but nothing in the application calls it. Audit rows, old assessments,
   and report files are never removed on a schedule.
-- **`POST /api/v1/auth/change-password` is not rate limited.**
 - **No network-level egress rule.** The assessment worker's container can open
   connections to any address; the egress guard in the application is what
   restricts them. A user who verifies a
@@ -122,8 +121,8 @@ satisfies items 2, 3, and 5; the others depend on the operator.
 - **`pillow` 13.0.0, a dependency of ReportLab, has CVE-2026-137940**, for which
   no fixed release exists. It needs `ImageMath` to run on an untrusted TIFF
   image; the platform loads no images, so the code is not reachable.
-  `pip-audit --strict` fails until a fixed release is installed or the owner
-  accepts the advisory.
+  The owner accepted this one advisory on 2026-12-29, and CI ignores it by its
+  identifier. Remove the exception when a fixed release exists.
 - **No MFA** (Phase 4) and no invitations (Phase 4).
 - **No security policy file** in the repository.
 

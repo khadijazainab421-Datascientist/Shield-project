@@ -520,6 +520,19 @@ def change_password(
     """Change the password and revoke every other session of the user."""
     user = principal.user
     if not verify_password(user.password_hash, current_password, settings):
+        record(
+            session,
+            action="auth.password_change_failed",
+            organization=principal.organization,
+            actor_user_id=user.id,
+            actor_role=principal.role.value,
+            resource_type="user",
+            resource_id=user.id,
+            ip_address=context.ip_address,
+            user_agent=context.user_agent,
+            meta={"reason": "invalid_password"},
+        )
+        session.commit()
         raise AppError("The current password is incorrect.", code="invalid_password")
     if current_password == new_password:
         raise AppError("The new password must be different from the current password.", code="password_unchanged")

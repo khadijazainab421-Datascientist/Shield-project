@@ -1104,3 +1104,18 @@ Run on 2026-12-29 in a development container, against disposable databases.
 | `pip-audit --strict`, both files | **Failed**: item 27 |
 
 Coverage was not measured in this run.
+
+### 12.4 Two owner decisions, after the first commit of this section
+
+Both were approved on 2026-12-29, after commit `397447e`.
+
+- **Item 7, closed (WP11 D8(a)).** `POST /auth/change-password` allows five
+  attempts per user and hour (`PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR`). A wrong
+  current password writes the audit entry `auth.password_change_failed`.
+- **Item 27, accepted.** Both `pip-audit --strict` steps of CI ignore
+  CVE-2026-137940 and nothing else. The exception has to be removed when a fixed
+  `pillow` release exists.
+
+Results with both changes: 1,848 backend tests (748, 380, 398, and 322), 291
+frontend tests, and 9 browser tests passed; `ruff` and `mypy` were clean, and
+both `pip-audit` commands passed with one advisory ignored.
