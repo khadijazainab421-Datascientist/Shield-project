@@ -149,6 +149,45 @@ export interface MessageOut {
   message: string;
 }
 
+export interface DeleteOrganizationRequest {
+  password: string;
+  slug: string;
+}
+
+export interface NotificationOut {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationPage extends Page<NotificationOut> {
+  /** Every unread notification of the caller, whatever the page. */
+  unread_count: number;
+}
+
+export interface NotificationsReadOut {
+  updated: number;
+  unread_count: number;
+}
+
+export interface AuditLogOut {
+  id: string;
+  action: string;
+  actor_user_id: string | null;
+  actor_role: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  metadata: Record<string, unknown>;
+  source: string;
+  created_at: string;
+}
+
 /* Dashboard (WP8) and the findings list it shows. */
 
 export type DashboardRange = "7d" | "30d" | "90d" | "all";

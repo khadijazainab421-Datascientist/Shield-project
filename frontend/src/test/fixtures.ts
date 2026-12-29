@@ -1,11 +1,13 @@
 import type {
   AssetComponentOut,
   AssetOut,
+  AuditLogOut,
   FindingCountsOut,
   FindingEventOut,
   FindingOut,
   FindingSummaryOut,
   MemberOut,
+  NotificationOut,
   Page,
   ScanDetailOut,
   ScanOut,
@@ -280,6 +282,36 @@ export function makeCounts(overrides: Partial<FindingCountsOut> = {}): FindingCo
     posture_score: 86,
     provisional: true,
     formula: "100 − 25 × critical (cap 50) − 10 × high (cap 30) − 4 × medium (cap 16) − 1 × low (cap 4)",
+    ...overrides,
+  };
+}
+
+export function makeNotification(overrides: Partial<NotificationOut> = {}): NotificationOut {
+  return {
+    id: "66666666-6666-4666-8666-666666666666",
+    type: "scan_completed",
+    title: "Assessment completed",
+    body: "The assessment of app.example.com finished with 2 findings.",
+    payload: { scan_id: SCAN_ID },
+    read_at: null,
+    created_at: "2026-02-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeAuditLog(overrides: Partial<AuditLogOut> = {}): AuditLogOut {
+  return {
+    id: "77777777-7777-4777-8777-777777777777",
+    action: "asset.updated",
+    actor_user_id: "22222222-2222-4222-8222-222222222222",
+    actor_role: "admin",
+    resource_type: "asset",
+    resource_id: ASSET_ID,
+    ip_address: "192.0.2.1",
+    user_agent: "Test browser",
+    metadata: { fields: ["name"] },
+    source: "api",
+    created_at: "2026-02-01T10:00:00Z",
     ...overrides,
   };
 }

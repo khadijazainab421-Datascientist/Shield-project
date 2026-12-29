@@ -110,14 +110,15 @@ export function ScanDetailView({ scanId }: { scanId: string }) {
 
   const scan = useScan(scanId, signedIn);
   const data = scan.data;
-  const polling = usePoll(scan, signedIn && data !== null && isActiveScan(data));
+  const active = data !== null && isActiveScan(data);
+  const polling = usePoll(scan, signedIn && active);
   // The asset is read only to name it in the report dialog, so it is read
   // only when that dialog is opened. A scan whose asset was deleted then
   // leaves the page free of a request that could only answer 404.
   const asset = useAsset(data?.asset_id ?? "", signedIn && data !== null && reportOpen);
 
   const [offset, setOffset] = useState(0);
-  const findings = useScanFindings(scanId, { limit: FINDINGS_PAGE_SIZE, offset }, signedIn);
+  const findings = useScanFindings(scanId, { limit: FINDINGS_PAGE_SIZE, offset }, active, signedIn && data !== null);
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -125,7 +126,6 @@ export function ScanDetailView({ scanId }: { scanId: string }) {
 
   const notFound = scan.error instanceof ApiError && scan.error.status === 404;
   const summary = data ? readStoredSummary(data.summary) : null;
-  const active = data !== null && isActiveScan(data);
   const cancellable = data !== null && active && data.cancel_requested_at === null;
   const hostnames = data?.scope.map((entry) => entry.hostname) ?? [];
 
@@ -260,7 +260,7 @@ export function ScanDetailView({ scanId }: { scanId: string }) {
         />
         {findings.status === "error" ? (
           <ErrorState title="The findings could not be loaded" error={findings.error} onRetry={findings.reload} />
-        ) : findings.status === "loading" ? (
+        ) : findings.status === "loading" || findings.status === "idle" ? (
           <FindingTable findings={[]} loading caption="Findings of the assessment" />
         ) : findingPage && findingPage.total === 0 ? (
           <EmptyState

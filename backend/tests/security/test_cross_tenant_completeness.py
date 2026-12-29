@@ -154,6 +154,8 @@ _SCANS = "tests.scans.test_cross_tenant"
 _ORGANIZATIONS = "tests.organizations.test_cross_tenant"
 _DASHBOARD = "tests.dashboard.test_cross_tenant"
 _REPORTS = "tests.reports.test_report_cross_tenant"
+_NOTIFICATIONS = "tests.notifications.test_notifications_api"
+_AUDIT = "tests.audit.test_audit_api"
 
 LEDGER: dict[str, Case] = {
     # Assets and ownership verification.
@@ -316,6 +318,28 @@ LEDGER: dict[str, Case] = {
     ),
     "GET /reports/{report_id}/download": Case(
         _REPORTS, "test_no_report_of_another_organization_is_ever_returned", what="404 for another organization's id"
+    ),
+    # Notifications. Personal, but the rows are tenant data, so the routes are in the ledger.
+    "GET /notifications": Case(
+        _NOTIFICATIONS,
+        "test_another_organizations_notifications_are_never_shown_or_changed",
+        what="the caller's own feed",
+    ),
+    "POST /notifications/read-all": Case(
+        _NOTIFICATIONS,
+        "test_another_organizations_notifications_are_never_shown_or_changed",
+        what="changes the caller's own only",
+    ),
+    "POST /notifications/{notification_id}/read": Case(
+        _NOTIFICATIONS,
+        "test_another_organizations_notifications_are_never_shown_or_changed",
+        what="404 for another organization's id",
+    ),
+    # Audit log.
+    "GET /audit-logs": Case(
+        _AUDIT,
+        "test_the_log_of_another_organization_and_of_the_system_is_never_returned",
+        what="the caller's organization only, and no system-level entry",
     ),
 }
 

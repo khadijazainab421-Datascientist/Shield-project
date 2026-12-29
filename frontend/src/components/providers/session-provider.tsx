@@ -32,6 +32,8 @@ export interface SessionValue {
   can: (permission: string) => boolean;
   signIn: (me: MeOut) => void;
   signOut: () => Promise<void>;
+  /** Forgets the session after the API has already ended it, and says why. */
+  endSession: (notice: string) => void;
   refresh: () => void;
 }
 
@@ -109,14 +111,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus("anonymous");
   }, []);
 
+  const endSession = useCallback((message: string) => {
+    setCsrfToken(null);
+    setMe(null);
+    setError(null);
+    setNotice(message);
+    setStatus("anonymous");
+  }, []);
+
   const can = useCallback((permission: string) => me?.permissions.includes(permission) ?? false, [me]);
 
   const clearNotice = useCallback(() => setNotice(null), []);
   const refresh = useCallback(() => setNonce((value) => value + 1), []);
 
   const value = useMemo<SessionValue>(
-    () => ({ status, me, error, notice, clearNotice, can, signIn, signOut, refresh }),
-    [status, me, error, notice, clearNotice, can, signIn, signOut, refresh],
+    () => ({ status, me, error, notice, clearNotice, can, signIn, signOut, endSession, refresh }),
+    [status, me, error, notice, clearNotice, can, signIn, signOut, endSession, refresh],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

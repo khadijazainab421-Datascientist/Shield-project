@@ -1,0 +1,11 @@
+node_modules
+.next
+e2e
+coverage
+test-results
+playwright-report
+*.tsbuildinfo
+**/.env*
+**/*.pem
+**/*.key
+**/*.log

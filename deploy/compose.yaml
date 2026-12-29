@@ -1,0 +1,210 @@
+# CyberShield — production Compose file for one host.
+#
+#   cp deploy/.env.example deploy/.env    # then replace every CHANGE_ME value
+#   docker compose -f deploy/compose.yaml up -d --build --wait
+#
+# TLS is terminated in front of this file: the console is published on the
+# loopback interface only, and nothing else is published. The reverse proxy must
+# overwrite X-Forwarded-For (docs/runbook.md, "Container deployment").
+#
+# Each service receives only its own credentials. The settings check requires
+# DATABASE_URL in every process and WORKER_DATABASE_URL in production; where a
+# process must not hold a role's password, it gets that role's URL without one,
+# which cannot authenticate.
+
+name: cybershield
+
+x-app-environment: &app-environment
+  APP_ENV: production
+  APP_BASE_URL: ${APP_BASE_URL:?set the public https URL}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_JSON: "true"
+  COOKIE_SECURE: "true"
+  RATE_LIMIT_BACKEND: redis
+  MAIL_TRANSPORT: smtp
+  SMTP_HOST: ${SMTP_HOST:?set the mail server}
+  SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?set the sender address}
+  # URLs without a password: they satisfy the settings check and cannot log in.
+  DATABASE_URL: postgresql+psycopg://cybershield_app@postgres:5432/cybershield
+  WORKER_DATABASE_URL: postgresql+psycopg://cybershield_worker@postgres:5432/cybershield
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set a generated password}@redis:6379/0
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-app: &app
+  <<: *hardening
+  image: cybershield-backend:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  tmpfs: ["/tmp:mode=1777,size=64m"]
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    user: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a generated password}
+      POSTGRES_DB: cybershield
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777"]
+    shm_size: 128m
+    networks: [data]
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "postgres", "--dbname", "cybershield"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    <<: *hardening
+    image: redis:7-bookworm
+    restart: unless-stopped
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set a generated password}
+    # The password goes through a private file, so it is not in the process list.
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf 'requirepass %s\nappendonly yes\ndir /data\nmaxmemory-policy noeviction\n' "$$REDIS_PASSWORD" > /tmp/redis.conf &&
+        exec redis-server /tmp/redis.conf
+    volumes: ["redis-data:/data"]
+    tmpfs: ["/tmp:mode=1777"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Creates the database roles, then migrates to head. It is the only service
+  # that holds the owner credentials, and it exits when it is done.
+  migrate:
+    <<: *app
+    build: { context: ../backend }
+    restart: "no"
+    command: ["sh", "-c", "python -m app.cli db bootstrap && exec alembic upgrade head"]
+    environment:
+      <<: *app-environment
+      MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/cybershield
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set a generated password}
+      DB_WORKER_PASSWORD: ${DB_WORKER_PASSWORD:?set a generated password}
+      DB_RETENTION_PASSWORD: ${DB_RETENTION_PASSWORD:?set a generated password}
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql+psycopg://cybershield_app:${DB_APP_PASSWORD:?}@postgres:5432/cybershield
+      TRUSTED_PROXY: ${TRUSTED_PROXY:?true or false, see deploy/.env.example}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-CyberShield}
+    # Read-write: deleting an asset or purging an organization removes report files.
+    volumes: ["reports:/var/lib/cybershield/reports"]
+    networks: [app, data, egress]
+    depends_on: &app-dependencies
+      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+  # Assessments and the stale-scan sweep. The only worker that reaches the internet.
+  worker-scans:
+    <<: *app
+    command: [celery, -A, "app.worker.celery_app:celery_app", worker, -Q, "scans,maintenance", --concurrency, "1"]
+    environment: &worker-environment
+      <<: *app-environment
+      WORKER_DATABASE_URL: postgresql+psycopg://cybershield_worker:${DB_WORKER_PASSWORD:?}@postgres:5432/cybershield
+    networks: [data, egress]
+    # Longer than the hard time limit of an assessment, so that a stop lets it finish.
+    stop_grace_period: 6m30s
+    depends_on: *app-dependencies
+    healthcheck: &worker-healthcheck
+      test: ["CMD", "python", "-m", "app.worker.health", "worker"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+      start_interval: 5s
+
+  worker-reports:
+    <<: *app
+    command: [celery, -A, "app.worker.celery_app:celery_app", worker, -Q, reports, --concurrency, "1"]
+    environment: *worker-environment
+    volumes: ["reports:/var/lib/cybershield/reports"]
+    networks: [data]
+    stop_grace_period: 2m
+    depends_on: *app-dependencies
+    healthcheck: *worker-healthcheck
+
+  # Exactly one beat process; it only publishes the periodic sweep.
+  beat:
+    <<: *app
+    command: [celery, -A, "app.worker.celery_app:celery_app", beat, --pidfile=, -s, /tmp/beat-schedule]
+    environment: *app-environment
+    networks: [data]
+    depends_on: *app-dependencies
+    healthcheck:
+      <<: *worker-healthcheck
+      test: ["CMD", "python", "-m", "app.worker.health", "beat", "--schedule", "/tmp/beat-schedule"]
+
+  frontend:
+    <<: *hardening
+    build: { context: ../frontend }
+    image: cybershield-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    tmpfs: ["/tmp:mode=1777,size=64m", "/srv/frontend/.next/cache:mode=1777,size=64m"]
+    ports: ["127.0.0.1:${FRONTEND_PORT:-3000}:3000"]
+    networks: [web, app]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+networks:
+  web: {} # the published port of the console
+  app: { internal: true } # console -> API
+  data: { internal: true } # API, workers, beat, migrate -> PostgreSQL and Redis
+  egress: {} # outbound only: mail, ownership checks, assessments
+
+volumes:
+  postgres-data:
+  redis-data:
+  reports:

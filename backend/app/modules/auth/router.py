@@ -287,7 +287,15 @@ def change_password(
     principal: Principal = Depends(get_current_principal),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    limiter: RateLimiter = Depends(get_limiter),
 ) -> MessageOut:
+    enforce(
+        limiter,
+        bucket="password-change",
+        identifier=str(principal.user.id),
+        limit=settings.PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR,
+        window_seconds=3600,
+    )
     service.change_password(
         db,
         settings,

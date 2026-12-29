@@ -12,6 +12,7 @@ export const session: SessionValue = {
   can: () => false,
   signIn: () => undefined,
   signOut: async () => undefined,
+  endSession: () => undefined,
   refresh: () => undefined,
 };
 

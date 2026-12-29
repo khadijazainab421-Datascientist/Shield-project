@@ -1046,3 +1046,76 @@ documents. The counts in the links and secrets rows are that run's: 325 path
 references, 284 of which resolve to a file, 31 shorthand, 10 noted, 0
 unresolved, and 0 secret patterns; the 40 internal anchors, 46 routes, 40 rules,
 and 97 settings are unchanged.
+
+## 12. Addendum: completion of the remaining packages
+
+This section was added on 2026-12-29, on top of commit `5e54985`. Sections 1 to
+11 are historical and were not changed. Where they disagree with this section,
+this section describes the current tree.
+
+### 12.1 What changed
+
+| Package | Result |
+|---|---|
+| PKG-3, organization deletion | A dialog in Settings → Organization calls the existing route. It states the consequences and asks for the slug and the password |
+| PKG-4, notifications | Three routes, the bell, and a `critical_finding` notification, once for each assessment that is the first to report one |
+| PKG-5, audit log | `GET /audit-logs` for administrators and owners, and a Settings view |
+| PKG-6, containers | `backend/Dockerfile`, `frontend/Dockerfile`, `deploy/compose.yaml`, and `deploy/smoke_test.py` |
+| PKG-7, readiness | The parts that need no approval are automated in the smoke test. `docs/runbook.md` Section 15 is the plan for the rest; none of it has been run |
+| PKG-8, browser tests | Nine Playwright tests against the real console, API, worker, PostgreSQL, and Redis |
+| Continuous integration | A migration round trip, a browser job, and a container job. They have not run on GitHub yet |
+
+One defect was found by the browser tests and fixed: an assessment page that was
+open while the assessment finished said "No findings" until it was reloaded.
+
+**PKG-1 (audit retention) and PKG-2 (assessment retention) are not in this tree.**
+They were reported as finished but uncommitted, and no branch of the repository
+contains them. They were not written again, and migration number `0005` is left
+free for them.
+
+### 12.2 Items of Section 6
+
+| Items | State now |
+|---|---|
+| 1, 2, 4, 6, 12 | Closed |
+| 13 | Exercised end to end with a local stand-in for the website; not against a real one |
+| 15 | Also restored into a second cluster with other passwords, with the check through the API. Not verified in production |
+| 16 | A production-mode start of the whole Compose file, with beat, the frontend build, and a mail sink. TLS, a real mail server, and public DNS are not verified |
+| 3 | Open: see PKG-1 and PKG-2 above |
+| 5, 7, 8, 9, 10, 11, 14, 17, 18, 19, 20, 23 | Unchanged |
+| 24 | Closed: `main` contains WP0 to WP12. The work of this section is not committed |
+| 26 | Open. The fix is a migration, and it has to follow the missing `0005` |
+| 27 (new) | Open: `pillow` 13.0.0 has CVE-2026-137940 and no fixed release exists. The vulnerable function, `ImageMath`, is called neither by the application nor by ReportLab. Both `pip-audit --strict` steps fail, so the backend job of CI will fail until a release is available or the owner accepts the advisory |
+
+### 12.3 Results
+
+Run on 2026-12-29 in a development container, against disposable databases.
+
+| Check | Result |
+|---|---|
+| Backend suite, in four parallel parts | 1,847 passed (748, 379, 398, and 322), 0 failed |
+| Frontend suite | 291 passed in 37 files |
+| Browser suite | 9 passed |
+| `ruff format --check`, `ruff check`, `mypy` | Clean; 126 source files typed |
+| `npm run typecheck`, `npm run lint` | Clean |
+| Migrations: bootstrap, upgrade, check, downgrade to base, upgrade | Passed; no pending change |
+| Image builds and `deploy/smoke_test.py` | Built; 44 checks passed. The build stages used base images that also trust this container's outbound proxy; nothing else differed |
+| `npm audit` | 0 vulnerabilities |
+| `pip-audit --strict`, both files | **Failed**: item 27 |
+
+Coverage was not measured in this run.
+
+### 12.4 Two owner decisions, after the first commit of this section
+
+Both were approved on 2026-12-29, after commit `397447e`.
+
+- **Item 7, closed (WP11 D8(a)).** `POST /auth/change-password` allows five
+  attempts per user and hour (`PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR`). A wrong
+  current password writes the audit entry `auth.password_change_failed`.
+- **Item 27, accepted.** Both `pip-audit --strict` steps of CI ignore
+  CVE-2026-137940 and nothing else. The exception has to be removed when a fixed
+  `pillow` release exists.
+
+Results with both changes: 1,848 backend tests (748, 380, 398, and 322), 291
+frontend tests, and 9 browser tests passed; `ruff` and `mypy` were clean, and
+both `pip-audit` commands passed with one advisory ignored.

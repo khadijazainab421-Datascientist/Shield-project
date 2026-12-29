@@ -61,12 +61,10 @@ describe("the assessment page", () => {
     // The hosts and the findings.
     const hosts = screen.getByRole("table", { name: "Hosts of the assessment" });
     expect(within(hosts).getByText("https://app.example.com/")).toBeInTheDocument();
-    expect(requestsTo(FINDINGS_PATH)[0].query).toEqual({ limit: "20", offset: "0" });
-    expect(
-      within(screen.getByRole("table", { name: "Findings of the assessment" })).getByRole("link", {
-        name: "The certificate chain is incomplete",
-      }),
-    ).toHaveAttribute("href", `/vulnerabilities/${makeFindingSummary().id}`);
+    const finding = await screen.findByRole("link", { name: "The certificate chain is incomplete" });
+    expect(requestsTo(FINDINGS_PATH).map((request) => request.query)).toEqual([{ limit: "20", offset: "0" }]);
+    expect(screen.getByRole("table", { name: "Findings of the assessment" })).toContainElement(finding);
+    expect(finding).toHaveAttribute("href", `/vulnerabilities/${makeFindingSummary().id}`);
   });
 
   it("prints the observations as text, never as markup", async () => {
@@ -253,6 +251,28 @@ describe("the findings of an assessment", () => {
     render(<ScanDetailView scanId={SCAN_ID} />);
 
     expect(await screen.findByText("Nothing is stored until the assessment finishes.")).toBeInTheDocument();
+  });
+
+  it("reads the findings again when the assessment finishes", async () => {
+    const user = userEvent.setup();
+    let finished = false;
+    mockApi((request) => {
+      if (request.path === SCAN_PATH) {
+        return jsonResponse(finished ? makeScanDetail() : makeScanDetail({ status: "running", summary: null }));
+      }
+      if (request.path === FINDINGS_PATH) return jsonResponse(page(finished ? [makeFindingSummary()] : []));
+      return undefined;
+    });
+
+    render(<ScanDetailView scanId={SCAN_ID} />);
+    expect(await screen.findByText("Nothing is stored until the assessment finishes.")).toBeInTheDocument();
+
+    finished = true;
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByRole("table", { name: "Findings of the assessment" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: makeFindingSummary().title })).toBeInTheDocument();
+    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
   });
 
   it("pages through the findings", async () => {

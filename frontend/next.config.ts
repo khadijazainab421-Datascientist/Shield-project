@@ -27,6 +27,8 @@ const previewHosts = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The container image runs the self-contained server; `npm start` does not.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // The dev-tools badge overlaps the sidebar in the preview.
   devIndicators: false,
   allowedDevOrigins: previewHosts,

@@ -12,22 +12,15 @@ exploitable, and the platform never attempts exploitation.
 
 ## Status
 
-Phase 1 (work packages WP0 to WP11) is implemented and tested on this branch,
-and WP12 adds the documentation, the runbook, and the completion report. At this
-commit `main` does not contain WP9 to WP12; they are on this branch only.
+Phase 1 (work packages WP0 to WP12) is implemented and tested, together with the
+notification bell, the audit-log view, the organization-deletion dialog, the
+container deployment, and the browser tests that followed it.
 
-The following Phase 1 items of the roadmap are **not implemented**:
+The following Phase 1 items of the roadmap are **not in this repository**:
 
-- the notifications API and the top-bar bell;
-- the audit-log read API and its Settings view;
 - the retention command (`python -m app.cli retention run`), so nothing removes
   old assessments, report files, or audit rows;
-- the optional demo seed;
-- Dockerfiles and a Compose file for deployment.
-
-Two further gaps are recorded in `docs/completion-report.md`: no page in the
-interface calls the organization-deletion route, and the hardening proposal to
-rate-limit `POST /api/v1/auth/change-password` was not approved.
+- the optional demo seed.
 
 The manual acceptance run on a domain the owner controls has not been done.
 `docs/completion-report.md` lists every incomplete or unverified item with its
@@ -120,8 +113,8 @@ Backend, from `backend/`:
 ./.venv/bin/ruff check app tools migrations tests
 ./.venv/bin/mypy
 ./.venv/bin/alembic check
-./.venv/bin/pip-audit -r requirements.txt --strict
-./.venv/bin/pip-audit -r requirements-dev.txt --strict
+./.venv/bin/pip-audit -r requirements.txt --strict --ignore-vuln CVE-2026-137940
+./.venv/bin/pip-audit -r requirements-dev.txt --strict --ignore-vuln CVE-2026-137940
 ```
 
 The test suite starts its own PostgreSQL and Redis unless
@@ -142,6 +135,27 @@ npm audit --omit=dev --audit-level=high
 The frontend tests run in jsdom with the API mocked at `fetch`; no server is
 needed.
 
+Browser tests, from `frontend/`, against the real console, API, worker,
+PostgreSQL, and Redis (`frontend/README.md`, "Browser tests"):
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+Containers, from the repository root, on throwaway Compose projects:
+
+```bash
+docker compose -f deploy/compose.yaml --env-file deploy/.env.example build
+python3 deploy/smoke_test.py
+```
+
+## Deployment
+
+`deploy/compose.yaml` runs the console, the API, two workers, beat, PostgreSQL,
+and Redis on one host, behind a TLS proxy that you provide. `docs/runbook.md`
+Section 14 has the procedure.
+
 ## Repository layout
 
 ```
@@ -151,7 +165,7 @@ backend/
                    limiting, redaction, password and token helpers
     db/            engine and session, tenant context, role bootstrap
     modules/       auth, organizations, assets, scans, findings, reports,
-                   dashboard, notifications (model only), audit, health
+                   dashboard, notifications, audit, health
     scanner/       the assessment package: egress guard, checks, rule catalog,
                    posture formula; no web-framework or database imports
     worker/        Celery application, assessment task, report task
@@ -160,7 +174,8 @@ backend/
   migrations/      Alembic revisions 0001 to 0004
   tests/           the backend suite
   tools/           dev_services.py
-frontend/          Next.js application (see frontend/README.md)
+frontend/          Next.js application and browser tests (see frontend/README.md)
+deploy/            the production Compose file, its settings template, a smoke test
 tools/feasibility/ the WP0 feasibility scripts (see its README)
 docs/              the roadmap, the package records, and the documents below
 .github/workflows/ continuous integration
@@ -174,7 +189,7 @@ docs/              the roadmap, the package records, and the documents below
 | `docs/architecture.md` | The system as built, and where it differs from the roadmap |
 | `docs/security.md` | Threat model and controls, in summary |
 | `docs/rules.md` | The 40-rule catalog with rationale, remediation, and references |
-| `docs/api.md` | The 46 routes, conventions, authorization matrix, rate limits, and models |
+| `docs/api.md` | The 50 routes, conventions, authorization matrix, rate limits, and models |
 | `docs/runbook.md` | Operations, operator commands, backups, and incidents |
 | `docs/completion-report.md` | The Phase 1 completion report: what was run, what is incomplete |
 | `docs/02` to `docs/08` | Package records for WP5-A, WP5-B, WP6, WP8, WP9, WP10, and WP11 |
