@@ -8,7 +8,6 @@ import {
   ScanJobStatusBadge,
   ScanStatusBadge,
   SeverityBadge,
-  SoonBadge,
   TriageBadge,
   VerificationBadge,
   VerificationStateBadge,
@@ -63,7 +62,5 @@ describe("the badges of the design system", () => {
   it("shows the text it is given, with the tone of its choice", () => {
     render(<Badge tone="success">Yes</Badge>);
     expect(screen.getByText("Yes").className).toContain("text-ok");
-    render(<SoonBadge />);
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
   });
 });

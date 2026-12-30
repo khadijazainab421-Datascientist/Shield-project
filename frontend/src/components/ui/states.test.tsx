@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { AuthRequired, ComingSoon, EmptyState, ErrorState } from "@/components/ui/states";
+import { AuthRequired, EmptyState, ErrorState } from "@/components/ui/states";
 import { ApiError } from "@/lib/api/client";
 
 describe("EmptyState", () => {
@@ -49,16 +49,5 @@ describe("AuthRequired", () => {
 
     expect(screen.getByText("Sign in to continue")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
-  });
-});
-
-describe("ComingSoon", () => {
-  it("says that nothing has been measured", () => {
-    render(<ComingSoon title="Infrastructure" description="Phase 2." planned={["Ports", "Certificates"]} />);
-
-    expect(screen.getByRole("heading", { name: "Infrastructure" })).toBeInTheDocument();
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
-    expect(screen.getByText("Ports")).toBeInTheDocument();
-    expect(screen.getByText(/Nothing here has been measured/)).toBeInTheDocument();
   });
 });

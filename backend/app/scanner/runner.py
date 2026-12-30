@@ -21,17 +21,31 @@ from datetime import UTC, datetime
 from app.core.constants import MAX_ASSESSMENT_HOSTNAMES
 from app.scanner.checks import CHECKS, GROUP_ORDER
 from app.scanner.checks.base import CheckContext, GroupResult
+from app.scanner.checks.tls import certificate_evidence
 from app.scanner.egress.budget import BudgetedResolver
 from app.scanner.egress.client import ConnectFn, SafeHttpClient, default_connect
 from app.scanner.egress.policy import EgressPolicy, normalize_hostname
 from app.scanner.egress.resolver import CachedResolver, Resolver
 from app.scanner.errors import EgressDenied, ResolutionError, ScanCancelled, ScannerError
-from app.scanner.models import Budgets, HostResult, JobResult, NotAssessed, ProgressSink, ScanResult, Scope, Target
+from app.scanner.models import (
+    INFRASTRUCTURE_OBSERVATION,
+    Budgets,
+    HostResult,
+    JobResult,
+    NotAssessed,
+    Observation,
+    ProgressSink,
+    ScanResult,
+    Scope,
+    Target,
+)
+from app.scanner.redact import bound_evidence
 from app.scanner.rules import CATALOG_VERSION
-from app.scanner.tls_probe import TlsProbe
+from app.scanner.tls_probe import PROTOCOL_VERSIONS, Handshake, TlsProbe
 
 # Groups that read the HTTPS landing page of the hostname.
 LANDING_GROUPS = ("headers", "cookies", "content", "metadata")
+MAX_RECORDED_ADDRESSES = 20
 
 
 def _utc_now() -> datetime:
@@ -228,10 +242,36 @@ def _run_host(run: _Run, target: Target) -> HostResult:
         result.jobs.append(job)
         run.report(job)
         _merge(result, outcome)
+    if ctx.inspection is not None:
+        result.observations.insert(0, _infrastructure(ctx, ctx.inspection, addresses))
     run.tls_handshakes += probe.handshake_count
     result.https_available = ctx.https_available
     result.final_url = ctx.landing.final_url if ctx.landing is not None else None
     return result
+
+
+def _infrastructure(ctx: CheckContext, inspection: Handshake, addresses: Sequence[str]) -> Observation:
+    """What the checks saw of the server. It needs no request of its own.
+
+    First in the list of the hostname, so that the bound on stored observations
+    never drops it.
+    """
+    if inspection.ok or inspection.error == "handshake_failed":  # something answered on the port
+        port_443 = "open"
+    else:
+        port_443 = "closed" if inspection.error == "connection_refused" else "unknown"
+    versions = {version: ctx.tls_versions.get(version) for version in PROTOCOL_VERSIONS}
+    if inspection.ok and inspection.version in versions:
+        versions[inspection.version] = True
+    certificate = inspection.certificate
+    detail = {
+        "addresses": sorted(addresses)[:MAX_RECORDED_ADDRESSES],
+        "ports": [{"port": 80, "state": ctx.port_80}, {"port": 443, "state": port_443}],
+        "certificate": certificate and certificate_evidence(certificate),
+        "tls_versions": [version for version, accepted in versions.items() if accepted],
+        "tls_versions_unknown": [version for version, accepted in versions.items() if accepted is None],
+    }
+    return Observation(host=ctx.host, kind=INFRASTRUCTURE_OBSERVATION, detail=bound_evidence(detail))
 
 
 def _run_group(run: _Run, ctx: CheckContext, group: str) -> tuple[GroupResult, JobResult]:

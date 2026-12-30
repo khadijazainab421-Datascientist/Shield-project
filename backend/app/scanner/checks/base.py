@@ -30,7 +30,7 @@ from app.scanner.models import (
 )
 from app.scanner.redact import bound_evidence
 from app.scanner.rules import get_rule
-from app.scanner.tls_probe import TlsProbe
+from app.scanner.tls_probe import Handshake, TlsProbe
 
 
 @dataclass
@@ -104,6 +104,11 @@ class CheckContext:
     landing: HttpResponse | None = None
     landing_usable: bool = False
     landing_reason: str | None = None
+    # What the groups learned about the server, recorded by the runner.
+    inspection: Handshake | None = None
+    port_80: str = "unknown"
+    # Whether the server accepted each TLS version; None when that is not known.
+    tls_versions: dict[str, bool | None] = field(default_factory=dict)
 
     @property
     def host(self) -> str:

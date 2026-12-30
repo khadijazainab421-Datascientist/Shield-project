@@ -79,6 +79,7 @@ exception handler per error family, and includes the routers.
 | `dashboard` | `/api/v1/dashboard` | Summary, trends, severity distribution | — |
 | `monitoring` | `/api/v1/monitors` | Schedules of assessments, and what changed between the two latest | `asset_monitors` |
 | `ai` | `/api/v1/ai` | Requests to explain the findings of an assessment, and the answers; the client of the AI service, used by the worker only | `ai_analyses` |
+| `infrastructure` | `/api/v1/infrastructure` | The servers behind the assets, read from stored assessments | — |
 | `notifications` | `/api/v1/notifications` | The caller's own feed, read by the bell; rows are written by the ownership check and the worker | `notifications` |
 | `audit` | — | Append-only audit rows, written in the transaction of the change they record | `audit_logs` |
 | `health` | `/`, `/health` | Service index, liveness, readiness | — |
@@ -337,9 +338,7 @@ Next.js 16 with the App Router, React 19, TypeScript, and Tailwind CSS 4.
   signed-in user, the role, and the permissions.
 - List filters, the asset page's tabs, and the technology filter live in the
   URL. The assessment page and the report page poll while work is in progress.
-- Every number comes from the API. Pages for later phases
-  (infrastructure) show a "not available yet" notice with what is
-  planned, and have no controls.
+- Every number comes from the API.
 - Tests are Vitest in jsdom with `fetch` replaced by a handler, so the real API
   client runs.
 
@@ -420,6 +419,9 @@ the files of a deleted asset.
   Section 8). A scheduled job inside the platform is Phase 4.
 - Monitoring compares assessments. It does not check uptime, and its alerts are
   in-app notifications to the member who set the schedule, not emails.
+- The Infrastructure page shows what an assessment sees on ports 80 and 443. No
+  other port is contacted: the ownership check proves control of a hostname, not
+  of the server, which a hosting service often shares between customers.
 - The AI analyst explains the findings of one assessment. It does not answer
   free questions, and a text it wrote stays as it was when the finding changes.
 - The findings of an assessment are not a snapshot: the list shows the findings

@@ -169,6 +169,10 @@ class NotAssessed:
     rules: tuple[str, ...] = ()
 
 
+# The kind of the observation that records what was seen of the server of a hostname.
+INFRASTRUCTURE_OBSERVATION = "infrastructure"
+
+
 @dataclass(frozen=True)
 class Observation:
     """Something the assessment saw that is not a finding."""

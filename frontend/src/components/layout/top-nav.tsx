@@ -7,7 +7,7 @@ import { ChevronDown, LogOut, Menu, User } from "lucide-react";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { useHealth, type ServiceStatus } from "@/components/providers/health-provider";
 import { useSession } from "@/components/providers/session-provider";
-import { RoleBadge, SoonBadge } from "@/components/ui/badge";
+import { RoleBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button-link";
 import { StatusDot, type DotTone } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";
@@ -60,7 +60,6 @@ export function TopNav({ onOpenMobile }: { onOpenMobile: () => void }) {
 
       <div className="flex min-w-0 items-center gap-2">
         <h1 className="truncate text-sm font-semibold text-ink">{current?.label ?? "CyberShield"}</h1>
-        {current?.status === "soon" ? <SoonBadge /> : null}
       </div>
 
       <div className="ml-auto flex items-center gap-3">

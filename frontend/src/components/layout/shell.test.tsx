@@ -63,19 +63,6 @@ describe("the sidebar", () => {
     expect(currentLinks(nav)[0]).toHaveTextContent("Vulnerabilities");
   });
 
-  it("marks the pages of later phases, and not the pages that call the API", () => {
-    render(<Sidebar {...sidebarProps} />);
-
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    const soon = within(nav)
-      .getAllByRole("link")
-      .filter((link) => within(link).queryByText("Soon") !== null);
-    expect(soon.map((link) => link.getAttribute("href"))).toEqual(["/infrastructure"]);
-    expect(within(nav).getAllByText("Soon")).toHaveLength(1);
-    expect(within(nav).getByRole("link", { name: "Website Scans" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Vulnerabilities" })).toBeInTheDocument();
-  });
-
   it("shows the organization of the signed-in member, and a neutral name for a visitor", () => {
     const { rerender } = render(<Sidebar {...sidebarProps} />);
     expect(screen.getByText("CyberShield")).toBeInTheDocument();
@@ -99,7 +86,6 @@ describe("the sidebar", () => {
 
     rerender(<Sidebar {...sidebarProps} collapsed onToggle={onToggle} />);
     expect(within(nav).queryByText("Assets")).not.toBeInTheDocument();
-    expect(within(nav).queryByText("Soon")).not.toBeInTheDocument();
     // The name stays reachable as the link's title.
     expect(within(nav).getByTitle("Assets")).toHaveAttribute("href", "/assets");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
@@ -124,17 +110,15 @@ describe("the sidebar", () => {
 });
 
 describe("the top bar", () => {
-  it("names the current page, and marks a page of a later phase", () => {
+  it("names the current page", () => {
     setLocation("/infrastructure");
 
     const { rerender } = render(<TopNav onOpenMobile={() => undefined} />);
     expect(screen.getByRole("heading", { name: "Infrastructure" })).toBeInTheDocument();
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
 
     act(() => setLocation("/vulnerabilities/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"));
     rerender(<TopNav onOpenMobile={() => undefined} />);
     expect(screen.getByRole("heading", { name: "Vulnerabilities" })).toBeInTheDocument();
-    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
   });
 
   it("shows the state of the service, and opens the navigation on a small screen", async () => {

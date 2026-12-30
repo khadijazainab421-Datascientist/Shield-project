@@ -21,7 +21,7 @@ from app.scanner.checks import CHECKS, GROUP_ORDER, CheckGroup
 from app.scanner.checks import content as content_group
 from app.scanner.checks import dns as dns_group
 from app.scanner.errors import EgressDenied, ScanCancelled, ScannerError
-from app.scanner.models import Budgets, Scope, Target
+from app.scanner.models import INFRASTRUCTURE_OBSERVATION, Budgets, Scope, Target
 from app.scanner.rules import CATALOG_VERSION
 from app.scanner.runner import RecordingProgress, run_assessment
 from tests.support.certs import server_context, shared_ca, trusted_context
@@ -490,3 +490,19 @@ def test_the_result_records_when_the_assessment_ran(harness: Harness) -> None:
     assert result.started_at == STARTED
     assert result.finished_at == STARTED + timedelta(seconds=3)
     assert result.duration_ms == 3000
+
+
+def test_the_record_of_the_server_needs_no_connection_of_its_own(harness: Harness) -> None:
+    result = harness.run()
+    for host in result.hosts:
+        record = host.observations[0]
+        assert (record.host, record.kind) == (host.hostname, INFRASTRUCTURE_OBSERVATION)
+        assert record.detail["addresses"] == ["127.0.0.1"]
+        assert {item["port"]: item["state"] for item in record.detail["ports"]} == {80: "open", 443: "open"}
+        assert record.detail["certificate"]["fingerprint_sha256"]
+        assert "TLSv1.3" in record.detail["tls_versions"]
+
+
+def test_a_host_whose_checks_never_ran_has_no_record_of_its_server(harness: Harness) -> None:
+    result = harness.run(clock=FakeClock(0.0, 0.0, 10_000.0))
+    assert [item for host in result.hosts for item in host.observations] == []

@@ -1,22 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { activeNavItem, NAV_ITEMS } from "@/lib/navigation";
+import { activeNavItem } from "@/lib/navigation";
 
 describe("the navigation", () => {
-  it("marks the pages that call the API as live, and only the later phases as coming soon", () => {
-    const status = Object.fromEntries(NAV_ITEMS.map((item) => [item.href, item.status]));
-    expect(status).toEqual({
-      "/": "live",
-      "/assets": "live",
-      "/website-scans": "live",
-      "/infrastructure": "soon",
-      "/vulnerabilities": "live",
-      "/ai-analyst": "live",
-      "/reports": "live",
-      "/monitoring": "live",
-      "/settings": "live",
-    });
-  });
-
   it("finds the item of the current page, detail pages included", () => {
     expect(activeNavItem("/")?.label).toBe("Overview");
     expect(activeNavItem("/assets")?.label).toBe("Assets");
