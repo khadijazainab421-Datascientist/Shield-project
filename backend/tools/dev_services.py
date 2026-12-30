@@ -274,7 +274,7 @@ def command_up(_: argparse.Namespace) -> int:
     print("Start the API with:  uvicorn app.main:app --reload --port 8000 --timeout-keep-alive 65")
     print(
         "Start the worker with:  celery -A app.worker.celery_app:celery_app worker "
-        "-Q scans,maintenance,reports --concurrency 1"
+        "-Q scans,maintenance,reports,ai --concurrency 1"
     )
     return 0
 

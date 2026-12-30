@@ -72,7 +72,7 @@ def test_upgrade_check_downgrade_and_upgrade_again(services: Services) -> None:
         assert public_tables(url) == MODEL_TABLES | {"alembic_version"}
 
         current = run_alembic(["current"], url)
-        assert "0005_asset_monitors (head)" in current.stdout
+        assert "0006_ai_analyses (head)" in current.stdout
 
         result = run_alembic(["check"], url)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -129,7 +129,7 @@ def test_downgrade_removes_every_function_trigger_and_policy(services: Services)
             "start_due_monitor",
         ]
         assert triggers == ["trg_audit_append_only", "trg_audit_no_truncate"]
-        assert len(policies) == 17
+        assert len(policies) == 18
 
         result = run_alembic(["downgrade", "base"], url)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -153,7 +153,7 @@ def test_second_migration_adds_and_removes_only_the_membership_lookup_policy(ser
         finally:
             engine.dispose()
 
-    first = (MODEL_TABLES - {"asset_monitors"}) | {"alembic_version"}  # migration 0005 adds a table
+    first = (MODEL_TABLES - {"asset_monitors", "ai_analyses"}) | {"alembic_version"}  # added by 0005 and 0006
     with fresh_database(services.admin_url, MIGRATION_DATABASE) as url:
         assert run_alembic(["upgrade", "0001_initial_schema"], url).returncode == 0
         assert membership_policies(url) == ["tenant_isolation"]

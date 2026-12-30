@@ -30,6 +30,7 @@ const VIEWER = [
   "report.read",
   "dashboard.read",
   "monitor.read",
+  "analysis.read",
   "report.download",
 ];
 const ANALYST = [
@@ -41,6 +42,7 @@ const ANALYST = [
   "finding.triage",
   "report.create",
   "monitor.manage",
+  "analysis.create",
 ];
 const ADMIN = [...ANALYST, "asset.update", "asset.delete", "audit.read", "members.manage"];
 const OWNER = [...ADMIN, "members.manage_owner", "organization.update", "organization.delete"];

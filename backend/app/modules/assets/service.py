@@ -21,6 +21,7 @@ from app.core.constants import ATTESTATION_VERSION
 from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError
 from app.core.pagination import PageParams
 from app.db.helpers import rowcount, violates_constraint
+from app.modules.ai.models import AiAnalysis
 from app.modules.assets.models import Asset, AssetVerification
 from app.modules.assets.schemas import UpdateAssetRequest
 from app.modules.audit.service import record
@@ -220,6 +221,7 @@ def delete_asset(
     asset.deleted_at = utcnow()
     cancelled = cancel_pending_challenges(session, asset_id=asset.id)
     session.execute(delete(AssetMonitor).where(AssetMonitor.asset_id == asset.id))
+    session.execute(delete(AiAnalysis).where(AiAnalysis.asset_id == asset.id))
     try:
         removed = delete_reports_for_asset(
             session,

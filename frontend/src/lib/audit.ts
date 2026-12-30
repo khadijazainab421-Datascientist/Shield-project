@@ -1,5 +1,8 @@
 /** The audited actions, in words. An action that is not listed is shown as it is stored. */
 export const auditActionLabels: Record<string, string> = {
+  "ai.analysis_completed": "AI analysis completed",
+  "ai.analysis_failed": "AI analysis failed",
+  "ai.analysis_requested": "AI analysis requested",
   "asset.created": "Asset created",
   "asset.deleted": "Asset deleted",
   "asset.updated": "Asset updated",

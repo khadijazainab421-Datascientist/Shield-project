@@ -30,6 +30,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.constants import (
+    AI_QUEUE,
+    ANALYZE_FINDINGS_TASK,
     GENERATE_REPORT_TASK,
     RECONCILE_SCANS_TASK,
     RUN_SCAN_TASK,
@@ -533,6 +535,7 @@ def test_the_celery_configuration_matches_the_settings(tasks: Any, settings: Set
         RECONCILE_SCANS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
         START_DUE_MONITORS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
         GENERATE_REPORT_TASK: {"queue": settings.REPORTS_QUEUE},
+        ANALYZE_FINDINGS_TASK: {"queue": AI_QUEUE},
     }
     # At-least-once delivery, with a visibility timeout longer than the hard time limit.
     assert configuration["task_acks_late"] is True

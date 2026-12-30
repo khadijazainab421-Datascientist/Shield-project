@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.session import session_scope
 from app.main import create_app
+from app.modules.ai.models import AiAnalysis
 from app.modules.assets.models import Asset, AssetComponent, AssetVerification
 from app.modules.audit.models import AuditLog
 from app.modules.auth.models import User, UserSession
@@ -62,6 +63,7 @@ TENANT_MODELS = (
     Scan,
     AssetComponent,
     AssetMonitor,
+    AiAnalysis,
     AssetVerification,
     Asset,
     Notification,
@@ -99,6 +101,7 @@ def _tenant_data(admin_session: Session, organization: Organization, owner_id: s
     admin_session.add(
         AssetMonitor(organization_id=organization.id, asset_id=asset.id, frequency="daily", next_run_at=now())
     )
+    admin_session.add(AiAnalysis(organization_id=organization.id, asset_id=asset.id, scan_id=scan.id))
     finding = create_finding(admin_session, organization, asset, scan)
     create_finding_event(admin_session, finding)
     create_report(admin_session, organization, asset, scan)
@@ -306,6 +309,7 @@ def test_purge_removes_tenant_data_and_keeps_every_audit_row(
         "scans": 1,
         "asset_components": 1,
         "asset_monitors": 1,
+        "ai_analyses": 1,
         "asset_verifications": 1,
         "assets": 1,
         "notifications": 1,

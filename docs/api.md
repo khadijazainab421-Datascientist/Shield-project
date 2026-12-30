@@ -85,6 +85,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `report.read` | `viewer` | `GET /reports`, `GET /reports/{report_id}` |
 | `dashboard.read` | `viewer` | `GET /dashboard/severity-distribution`, `GET /dashboard/summary`, `GET /dashboard/trends` |
 | `monitor.read` | `viewer` | `GET /monitors` |
+| `analysis.read` | `viewer` | `GET /ai/analyses`, `GET /ai/analyses/{analysis_id}`, `GET /ai/status` |
 | `report.download` | `viewer` | `GET /reports/{report_id}/download` |
 | `profile.update` | `viewer` | `GET /auth/me`, `PATCH /auth/me` |
 | `password.change` | `viewer` | `POST /auth/change-password` |
@@ -97,6 +98,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `finding.triage` | `analyst` | `PATCH /findings/{finding_id}` |
 | `report.create` | `analyst` | `POST /reports` |
 | `monitor.manage` | `analyst` | `PUT /assets/{asset_id}/monitor`, `DELETE /assets/{asset_id}/monitor` |
+| `analysis.create` | `analyst` | `POST /ai/analyses` |
 | `asset.update` | `admin` | `PATCH /assets/{asset_id}` |
 | `asset.delete` | `admin` | `DELETE /assets/{asset_id}` |
 | `audit.read` | `admin` | `GET /audit-logs` |
@@ -120,6 +122,7 @@ The client address is the socket peer, unless `TRUSTED_PROXY=true`, in which cas
 | `verification` | organization | `VERIFICATION_RATE_LIMIT_PER_HOUR`, 10 | 1 hour | `POST /assets/{asset_id}/verify/challenge`, `POST /assets/{asset_id}/verify` (shared) |
 | `scan` | organization | `SCAN_RATE_LIMIT_PER_HOUR`, 5 | 1 hour | `POST /scans` |
 | `report` | organization | `REPORT_RATE_LIMIT_PER_HOUR`, 20 | 1 hour | `POST /reports` |
+| `ai_analysis` | organization | `AI_RATE_LIMIT_PER_DAY`, 10 | 24 hours | `POST /ai/analyses` |
 | `password-change` | user | `PASSWORD_CHANGE_RATE_LIMIT_PER_HOUR`, 5 | 1 hour | `POST /auth/change-password` |
 | `organization-delete` | user | `ORGANIZATION_DELETE_RATE_LIMIT_PER_HOUR`, 5 | 1 hour | `DELETE /organizations/current` |
 | `findings.read.member`, then `findings.read` | member, then organization | `FINDINGS_READ_RATE_LIMIT_PER_MEMBER_PER_HOUR`, 600; `FINDINGS_READ_RATE_LIMIT_PER_HOUR`, 6000 | 1 hour | the six findings read routes: `GET /findings`, `GET /findings/summary`, `GET /findings/{finding_id}`, `GET /findings/{finding_id}/events`, `GET /scans/{scan_id}/findings`, `GET /assets/{asset_id}/components` |
@@ -244,9 +247,20 @@ A schedule belongs to one verified asset. The worker starts the assessment when 
 | `PUT /assets/{asset_id}/monitor` | Schedule an asset's assessments | `monitor.manage` | `analyst` | required | `200` `MonitorOut` | `SetMonitorRequest` | — |
 | `DELETE /assets/{asset_id}/monitor` | Remove an asset's schedule | `monitor.manage` | `analyst` | required | `204` | — | — |
 
+### AI analyst
+
+An analysis explains the open and in-progress findings of an asset's latest completed assessment and puts them in the order to fix them. The worker asks the AI service, so no route here contacts it: poll `GET /ai/analyses/{analysis_id}` until `status` is `ready` or `failed`. `POST` answers `409` with `ai_not_configured` when the operator has not set the analyst up, `scan_not_completed`, `scan_not_latest` when the asset has a newer completed assessment, `no_open_findings`, or `analysis_in_progress`. It is limited to `AI_RATE_LIMIT_PER_DAY` (10) requests per organization in 24 hours. `result` covers the 50 most severe findings; `findings_total` counts all of them. `error` is a reason such as `not_configured`, `provider_busy`, or `invalid_answer`.
+
+| Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
+|---|---|---|---|---|---|---|---|
+| `GET /ai/status` | Read whether the AI analyst is set up | `analysis.read` | `viewer` | — | `200` `AiStatusOut` | — | — |
+| `GET /ai/analyses` | List the organization's analyses | `analysis.read` | `viewer` | — | `200` `Page[AnalysisSummaryOut]` | — | `limit`, `offset` |
+| `GET /ai/analyses/{analysis_id}` | Read one analysis | `analysis.read` | `viewer` | — | `200` `AnalysisOut` | — | — |
+| `POST /ai/analyses` | Request an explanation of an assessment's findings | `analysis.create` | `analyst` | required | `202` `AnalysisOut` | `CreateAnalysisRequest` | — |
+
 ### Notifications
 
-Each notification belongs to one member of one organization, and only that member can read or mark it. The kinds are `asset_verified`, `scan_completed`, `scan_failed`, `scan_cancelled`, `critical_finding`, `monitor_changes`, `report_ready`, and `report_failed`; a scheduled assessment writes `monitor_changes` in place of `scan_completed`, and only when its findings differ from the assessment before it; `critical_finding` is written once, when an assessment is the first to report a critical finding. `GET /notifications` is newest first and carries `unread_count` for the whole feed. Marking a notification that is already read changes nothing. The console's bell polls `GET /notifications` once a minute, so that route alone does not count as activity for the idle timeout of the session.
+Each notification belongs to one member of one organization, and only that member can read or mark it. The kinds are `asset_verified`, `scan_completed`, `scan_failed`, `scan_cancelled`, `critical_finding`, `monitor_changes`, `report_ready`, `report_failed`, `ai_analysis_ready`, and `ai_analysis_failed`; a scheduled assessment writes `monitor_changes` in place of `scan_completed`, and only when its findings differ from the assessment before it; `critical_finding` is written once, when an assessment is the first to report a critical finding. `GET /notifications` is newest first and carries `unread_count` for the whole feed. Marking a notification that is already read changes nothing. The console's bell polls `GET /notifications` once a minute, so that route alone does not count as activity for the idle timeout of the session.
 
 | Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
 |---|---|---|---|---|---|---|---|
@@ -268,6 +282,8 @@ Read-only, newest first, for the caller's organization. No route writes, changes
 
 | Route | Parameter | Type | Default | Meaning |
 |---|---|---|---|---|
+| `GET /ai/analyses` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
+| `GET /ai/analyses` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /assets` | `type` | enum: `website`, `web_application` or null | — | Filter by asset type. |
 | `GET /assets` | `status` | enum: `pending_verification`, `verified`, `revoked` or null | — | Filter by verification status. |
 | `GET /assets` | `search` | string (max 200) or null | — | Match part of the hostname or name. |
@@ -344,6 +360,61 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 | `severity` | enum: `critical`, `high`, `medium`, `low`, `info` or null | yes | — |
 | `previous_status` | enum: `open`, `in_progress`, `accepted`, `false_positive`, `resolved` or null | yes | — |
 | `new_status` | enum: `open`, `in_progress`, `accepted`, `false_positive`, `resolved` or null | yes | — |
+
+### AiStatusOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `available` | boolean | yes | — |
+
+### AnalysisItem
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `finding_id` | string (uuid) | yes | — |
+| `title` | string | yes | — |
+| `severity` | enum: `critical`, `high`, `medium`, `low`, `info` | yes | — |
+| `hostname` | string | yes | — |
+| `explanation` | string | yes | — |
+| `impact` | string | yes | — |
+| `steps` | array of string | yes | — |
+
+### AnalysisOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `id` | string (uuid) | yes | — |
+| `scan_id` | string (uuid) | yes | — |
+| `asset_id` | string (uuid) | yes | — |
+| `hostname` | string | yes | — |
+| `status` | enum: `queued`, `running`, `ready`, `failed` | yes | — |
+| `error` | string or null | yes | — |
+| `model` | string or null | yes | — |
+| `created_at` | string (date-time) | yes | — |
+| `completed_at` | string (date-time) or null | yes | — |
+| `result` | `AnalysisResult` or null | yes | — |
+
+### AnalysisResult
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `summary` | string | yes | — |
+| `findings_total` | integer | yes | — |
+| `findings` | array of `AnalysisItem` | yes | — |
+
+### AnalysisSummaryOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `id` | string (uuid) | yes | — |
+| `scan_id` | string (uuid) | yes | — |
+| `asset_id` | string (uuid) | yes | — |
+| `hostname` | string | yes | — |
+| `status` | enum: `queued`, `running`, `ready`, `failed` | yes | — |
+| `error` | string or null | yes | — |
+| `model` | string or null | yes | — |
+| `created_at` | string (date-time) | yes | — |
+| `completed_at` | string (date-time) or null | yes | — |
 
 ### AssessmentBucket
 
@@ -456,6 +527,12 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 |---|---|---|---|
 | `current_password` | string (min 1, max 256) | yes | — |
 | `new_password` | string (min 1, max 256) | yes | — |
+
+### CreateAnalysisRequest
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `scan_id` | string (uuid) | yes | — |
 
 ### CreateAssetRequest
 
@@ -727,6 +804,15 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 | `slug` | string | yes | — |
 | `created_at` | string (date-time) | yes | — |
 | `updated_at` | string (date-time) | yes | — |
+
+### Page[AnalysisSummaryOut]
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `items` | array of `AnalysisSummaryOut` | yes | — |
+| `total` | integer | yes | — |
+| `limit` | integer | yes | — |
+| `offset` | integer | yes | — |
 
 ### Page[AssetComponentOut]
 
@@ -1096,9 +1182,9 @@ The roadmap (`docs/01` §5.5) names routes that belong to later phases. They are
 
 | Route | Phase | State |
 |---|---|---|
-| `/ai/analyze` | 3 | Deferred |
+| `/ai/analyze` | 3 | Delivered as `/ai/analyses` |
 | Infrastructure and CVE intelligence routes | 2 | Deferred |
-| Monitoring routes; invitations | 4 | Deferred |
+| Invitations | 4 | Deferred |
 
 ## Regenerating this document
 

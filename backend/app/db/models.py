@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.modules.ai.models import AiAnalysis
 from app.modules.assets.models import Asset, AssetComponent, AssetVerification
 from app.modules.audit.models import AuditLog, RetentionPolicy
 from app.modules.auth.models import EmailToken, User, UserSession
@@ -13,6 +14,7 @@ from app.modules.reports.models import Report
 from app.modules.scans.models import Scan, ScanJob, ScanScope
 
 __all__ = [
+    "AiAnalysis",
     "Asset",
     "AssetComponent",
     "AssetMonitor",

@@ -40,6 +40,7 @@ from app.core.config import get_settings
 from app.core.constants import ORGANIZATION_PURGE_BATCH_SIZE
 from app.db.helpers import rowcount
 from app.db.session import set_tenant
+from app.modules.ai.models import AiAnalysis
 from app.modules.assets.models import Asset, AssetComponent, AssetVerification
 from app.modules.audit.service import record
 from app.modules.auth.models import UserSession
@@ -63,6 +64,7 @@ def _table(model: type[Any]) -> Table:
 # together with its audit record.
 TENANT_TABLES_IN_DELETE_ORDER: tuple[Table, ...] = (
     _table(Report),
+    _table(AiAnalysis),
     _table(FindingEvent),
     _table(Finding),
     _table(ScanJob),

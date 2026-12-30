@@ -532,3 +532,38 @@ export interface MonitorOut {
   created_at: string;
   updated_at: string;
 }
+
+// AI analyst
+
+export interface AiStatusOut {
+  available: boolean;
+}
+
+export type AnalysisStatus = "queued" | "running" | "ready" | "failed";
+
+export interface AnalysisSummaryOut {
+  id: string;
+  scan_id: string;
+  asset_id: string;
+  hostname: string;
+  status: AnalysisStatus;
+  error: string | null;
+  model: string | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+/** The title, severity, and hostname are the finding's own; the rest was written by the model. */
+export interface AnalysisItem {
+  finding_id: string;
+  title: string;
+  severity: Severity;
+  hostname: string;
+  explanation: string;
+  impact: string;
+  steps: string[];
+}
+
+export interface AnalysisOut extends AnalysisSummaryOut {
+  result: { summary: string; findings_total: number; findings: AnalysisItem[] } | null;
+}

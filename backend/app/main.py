@@ -33,6 +33,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError, RateLimitedError
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE, SecurityMiddleware
+from app.modules.ai.router import router as ai_router
 from app.modules.assets.router import router as assets_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
@@ -169,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(asset_components_router)
     application.include_router(dashboard_router)
     application.include_router(reports_router)
+    application.include_router(ai_router)
     application.include_router(monitoring_router)
     application.include_router(asset_monitor_router)
     application.include_router(notifications_router)

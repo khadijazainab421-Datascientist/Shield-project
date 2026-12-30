@@ -70,8 +70,8 @@ describe("the sidebar", () => {
     const soon = within(nav)
       .getAllByRole("link")
       .filter((link) => within(link).queryByText("Soon") !== null);
-    expect(soon.map((link) => link.getAttribute("href"))).toEqual(["/infrastructure", "/ai-analyst"]);
-    expect(within(nav).getAllByText("Soon")).toHaveLength(2);
+    expect(soon.map((link) => link.getAttribute("href"))).toEqual(["/infrastructure"]);
+    expect(within(nav).getAllByText("Soon")).toHaveLength(1);
     expect(within(nav).getByRole("link", { name: "Website Scans" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Vulnerabilities" })).toBeInTheDocument();
   });

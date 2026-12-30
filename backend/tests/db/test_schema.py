@@ -40,6 +40,7 @@ pytestmark = pytest.mark.integration
 
 MODEL_TABLES = {
     "asset_components",
+    "ai_analyses",
     "asset_monitors",
     "asset_verifications",
     "assets",
@@ -62,6 +63,7 @@ MODEL_TABLES = {
 # Tables whose rows belong to one organization. `organizations` itself is the
 # tenant root and `audit_logs` has its own three policies.
 TENANT_TABLES = {
+    "ai_analyses",
     "asset_monitors",
     "organization_members",
     "assets",

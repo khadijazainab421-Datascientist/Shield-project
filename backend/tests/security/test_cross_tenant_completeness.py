@@ -157,6 +157,7 @@ _REPORTS = "tests.reports.test_report_cross_tenant"
 _NOTIFICATIONS = "tests.notifications.test_notifications_api"
 _AUDIT = "tests.audit.test_audit_api"
 _MONITORING = "tests.monitoring.test_monitor_api"
+_AI = "tests.ai.test_analyses"
 
 LEDGER: dict[str, Case] = {
     # Assets and ownership verification.
@@ -304,6 +305,19 @@ LEDGER: dict[str, Case] = {
         _ORGANIZATIONS,
         "test_every_organization_endpoint_returns_only_the_callers_organization",
         what="the caller's own members",
+    ),
+    # AI analyses.
+    "GET /ai/status": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="platform-wide; names no organization's data"
+    ),
+    "GET /ai/analyses": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="the listing is the caller's"
+    ),
+    "POST /ai/analyses": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="404 for another organization's assessment"
+    ),
+    "GET /ai/analyses/{analysis_id}": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="404 for another organization's id"
     ),
     # Reports.
     "GET /reports": Case(

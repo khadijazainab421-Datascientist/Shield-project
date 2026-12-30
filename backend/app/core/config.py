@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.constants import AUDIT_PURGE_BATCH_DEFAULT, AUDIT_PURGE_BATCH_HARD_MAX
+from app.core.constants import AI_HARD_TIME_LIMIT_SECONDS, AUDIT_PURGE_BATCH_DEFAULT, AUDIT_PURGE_BATCH_HARD_MAX
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_ROOT.parent
@@ -102,6 +102,13 @@ class Settings(BaseSettings):
     # A retry applies only to a database failure before the report was claimed.
     REPORT_TASK_MAX_RETRIES: int = Field(default=3, ge=0, le=10)
     REPORT_TASK_RETRY_DELAY_SECONDS: int = Field(default=5, ge=1, le=300)
+
+    # --- AI analyst -----------------------------------------------------------------
+    # The analyst is off until a model is named. The key is read by the worker
+    # that consumes the `ai` queue; without one the SDK's own lookup applies.
+    AI_MODEL: str = ""
+    ANTHROPIC_API_KEY: SecretStr = SecretStr("")
+    AI_RATE_LIMIT_PER_DAY: int = Field(default=10, ge=1, le=1000)
 
     # --- Sessions and authentication ---------------------------------------------
     SESSION_COOKIE_NAME: str = "cybershield_session"
@@ -294,6 +301,11 @@ class Settings(BaseSettings):
                 problems.append(
                     "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed REPORT_HARD_TIME_LIMIT_SECONDS "
                     "so that a healthy report task is never redelivered"
+                )
+            if self.AI_MODEL and self.SCAN_VISIBILITY_TIMEOUT_SECONDS <= AI_HARD_TIME_LIMIT_SECONDS:
+                problems.append(
+                    f"SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed {AI_HARD_TIME_LIMIT_SECONDS} "
+                    "so that a healthy AI analysis is never redelivered"
                 )
             if self.RATE_LIMIT_BACKEND != "redis":
                 problems.append("RATE_LIMIT_BACKEND must be 'redis' in production")

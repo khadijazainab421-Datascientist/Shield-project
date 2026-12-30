@@ -160,6 +160,7 @@ describe("the link of a notification", () => {
     const report = "99999999-9999-4999-8999-999999999999";
     expect(notificationHref(makeNotification({ payload: { report_id: report, scan_id: SCAN_ID } }))).toBe(`/reports/${report}`);
     expect(notificationHref(makeNotification({ payload: { finding_id: report, scan_id: SCAN_ID } }))).toBe(`/vulnerabilities/${report}`);
+    expect(notificationHref(makeNotification({ payload: { analysis_id: report, scan_id: SCAN_ID } }))).toBe(`/ai-analyst?analysis=${report}`);
     expect(notificationHref(makeNotification({ payload: { scan_id: "../../login" } }))).toBeNull();
     expect(notificationHref(makeNotification({ payload: {} }))).toBeNull();
   });
