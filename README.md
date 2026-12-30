@@ -14,7 +14,9 @@ exploitable, and the platform never attempts exploitation.
 
 Phase 1 (work packages WP0 to WP12) is implemented and tested, together with the
 notification bell, the audit-log view, the organization-deletion dialog, the
-container deployment, and the browser tests that followed it.
+container deployment, the browser tests, scheduled assessments (Monitoring),
+and the AI Security Analyst that followed it. The Infrastructure page is still a
+placeholder for a later phase.
 
 The optional demo seed of the roadmap is **not in this repository**. Old
 assessments, reports, and audit entries are removed by a command that the
@@ -54,7 +56,7 @@ below, each in its own terminal, from `backend/`:
 
 ```bash
 ./.venv/bin/uvicorn app.main:app --reload --port 8000 --timeout-keep-alive 65
-./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance,reports --concurrency 1
+./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance,reports,ai --concurrency 1
 ./.venv/bin/celery -A app.worker.celery_app:celery_app beat
 ```
 
@@ -169,7 +171,7 @@ backend/
     worker/        Celery application, assessment task, report task
     cli.py         operator commands
     main.py        the ASGI application
-  migrations/      Alembic revisions 0001 to 0004
+  migrations/      Alembic revisions 0001 to 0006
   tests/           the backend suite
   tools/           dev_services.py
 frontend/          Next.js application and browser tests (see frontend/README.md)

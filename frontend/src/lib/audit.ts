@@ -1,5 +1,8 @@
 /** The audited actions, in words. An action that is not listed is shown as it is stored. */
 export const auditActionLabels: Record<string, string> = {
+  "ai.analysis_completed": "AI analysis completed",
+  "ai.analysis_failed": "AI analysis failed",
+  "ai.analysis_requested": "AI analysis requested",
   "asset.created": "Asset created",
   "asset.deleted": "Asset deleted",
   "asset.updated": "Asset updated",
@@ -22,6 +25,9 @@ export const auditActionLabels: Record<string, string> = {
   "member.change_denied": "Member change denied",
   "member.removed": "Member removed",
   "member.role_changed": "Member role changed",
+  "monitor.removed": "Schedule removed",
+  "monitor.set": "Schedule set",
+  "monitor.skipped": "Scheduled assessment skipped",
   "organization.deletion_denied": "Organization deletion denied",
   "organization.deletion_requested": "Organization deletion requested",
   "organization.updated": "Organization updated",

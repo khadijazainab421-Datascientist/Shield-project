@@ -22,10 +22,11 @@ set*; no number in this document is a policy unless the code sets it.
 | API | `./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65` | Serves the HTTP API. *Run here* |
 | Worker, assessments | `./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance --concurrency 1` | Runs assessments (`scans`) and the stale-scan sweep (`maintenance`). *Run here* |
 | Worker, reports | `./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q reports --concurrency 1` | Generates PDF reports. *Run here* |
-| Beat | `./.venv/bin/celery -A app.worker.celery_app:celery_app beat` | Publishes the sweep every `SCAN_RECONCILE_INTERVAL_SECONDS` (60 seconds). *Run here* |
+| Worker, AI analyst | `./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q ai --concurrency 1` | Asks the AI service about findings. Needed only when the analyst is set up (Section 16) |
+| Beat | `./.venv/bin/celery -A app.worker.celery_app:celery_app beat` | Publishes the stale-scan sweep every `SCAN_RECONCILE_INTERVAL_SECONDS` and the one that starts scheduled assessments every `MONITOR_SWEEP_INTERVAL_SECONDS` (60 seconds each). *Run here* |
 | Frontend | `npm run build`, then `npm start` (from `frontend/`) | Serves the console on port 3000 and proxies `/api/*` and `/health/*` to `BACKEND_URL`. *Run here* as `next start` |
 
-One worker with `-Q scans,maintenance,reports` serves all three queues. Two
+One worker with `-Q scans,maintenance,reports,ai` serves all four queues. Two
 workers, as here, keep report generation and the sweep from waiting behind a
 running assessment.
 
@@ -115,6 +116,7 @@ the application cannot verify them.
 | `RETENTION_DATABASE_URL` | The retention role. Only `retention run` reads it (Section 8) |
 | `DB_APP_PASSWORD`, `DB_WORKER_PASSWORD`, `DB_RETENTION_PASSWORD` | Given to the roles by `db bootstrap` |
 | `REPORT_STORAGE_DIR` | An absolute path on the private report volume. A relative path is resolved against `backend/` |
+| `AI_MODEL`, `ANTHROPIC_API_KEY`, `AI_RATE_LIMIT_PER_DAY` | Empty to leave the AI analyst off (Section 16) |
 | `TRUSTED_PROXY` | `true` only behind a proxy that overwrites `X-Forwarded-For` |
 | `CORS_ORIGINS` | Empty for the normal same-origin deployment |
 | `ABUSE_CONTACT_EMAIL`, `LEGAL_AUP_PATH` | Owner-provided. No code reads them |
@@ -328,9 +330,12 @@ raises an alert.
 | Sign-in and other limited routes answer `503` "Rate limiting is temporarily unavailable" | Redis is unreachable; the limiter fails closed | Restore Redis. The routes become available again without a restart |
 | `POST /scans` or `POST /reports` answers `503` | The broker could not be reached | The scan or report is recorded as `failed` with `enqueue_failed`; nothing is retried in the background. Restore the broker; the user starts the assessment or requests the report again |
 | An assessment stays `queued` | No worker is consuming `scans`, or the broker lost the message | Check the worker. The sweep re-publishes a queued scan once its dispatch marker has expired (`SCAN_STALE_AFTER_SECONDS` + 2 × `SCAN_RECONCILE_INTERVAL_SECONDS`, 240 seconds by default), which needs beat and a worker on `maintenance` |
+| Scheduled assessments do not start | Beat is not running, no worker consumes `maintenance`, or the asset is not verified | Check beat and the worker. The Monitoring page says why the last date was skipped |
 | An assessment stays `running` | The worker died after claiming it | The sweep fails it as `worker_lost` once the heartbeat is older than 120 seconds. With one worker it waits for the running assessment, so run a second worker with `-Q maintenance` |
 | An assessment fails with `asset_not_scannable` | An asset was deleted, revoked, or its hostname changed after the assessment was created | The owner verifies the asset again and starts a new assessment |
 | A report stays `queued` or `generating` | The worker on `reports` is down, or it died after claiming the row | No sweep looks for it. A new request for the same assessment marks a stale report `failed` (`worker_lost`) after 300 seconds and queues a new one; a redelivered message may also take over a stale `generating` row |
+| An AI analysis stays `queued` | No worker consumes `ai` | Start it (Section 16). A new request marks an analysis older than 420 seconds `failed` (`worker_lost`) and queues another |
+| An AI analysis fails with `not_configured`, `provider_rejected`, or `provider_busy` | The key is missing or refused; the model name is wrong or the balance is used up; the usage limit is reached | Check the key, `AI_MODEL`, and the account in the Claude Console. The log line of the worker names the type of the error |
 | A report download answers `409` with `report_file_missing` or `report_integrity_failed` | The file is absent or does not match the row: a storage problem or an inconsistent restore | The report is marked `missing`. Request it again; check the report volume and the backup |
 | Verification fails with the reason `destination_denied` | The hostname resolves to a denied range (private, loopback, link-local, and so on) | Nothing to fix in the platform. Such targets cannot be verified or assessed |
 | An organization was deleted but its data is still there | The purge has not run | Run `python -m app.cli organizations purge` |
@@ -345,7 +350,7 @@ raises an alert.
 4. Restart the API, the worker or workers, and beat.
 5. Check `GET /health/ready`.
 
-The four migrations define `downgrade()` functions. The test suite runs them
+The six migrations define `downgrade()` functions. The test suite runs them
 on empty databases (`tests/db/test_migrations.py`): upgrade to head, downgrade
 to base, and upgrade again; and the steps down from `0004` to `0003` and from
 `0002` to `0001`.
@@ -401,7 +406,8 @@ and a downgrade on a production database.
 ## 14. Container deployment
 
 `deploy/compose.yaml` runs the platform on one host: `frontend`, `api`,
-`worker-scans` (assessments and the sweep), `worker-reports`, `beat`,
+`worker-scans` (assessments and the sweep), `worker-reports`, `worker-ai` (only
+when the AI analyst is set up, Section 16), `beat`,
 `postgres`, `redis`, and the one-shot `migrate`. It needs Docker with the Compose
 plugin: Engine 25 and Compose 2.20.2, or later.
 
@@ -442,7 +448,7 @@ location / {
 Restore, into a stack that is running with an empty database:
 
 ```bash
-docker compose -f deploy/compose.yaml stop api worker-scans worker-reports beat
+docker compose -f deploy/compose.yaml stop api worker-scans worker-reports beat   # and worker-ai, where it runs
 docker compose -f deploy/compose.yaml exec -T postgres \
   pg_restore -U postgres --clean --if-exists --exit-on-error -d cybershield < cybershield.dump
 docker compose -f deploy/compose.yaml run --rm -T --no-deps api \
@@ -488,3 +494,27 @@ been run. Do the steps in this order, on a staging host first.
 
 Stop and restore the last backup if a step changes data it should not have. The
 existing rehearsal databases (Section 13) are not used by any of these.
+
+## 16. AI analyst
+
+Off by default. Turning it on means that the text of findings is sent to
+Anthropic when a member asks for an explanation, and that Anthropic bills the
+operator's account for each request. `docs/security.md` (T15) lists what is sent.
+
+1. Create an account in the Claude Console and an API key. Set a spending limit
+   there; `AI_RATE_LIMIT_PER_DAY` limits the requests of one organization, not
+   the cost.
+2. Choose a model that supports adaptive thinking and structured outputs, and
+   check its data retention terms. The model that answered is stored with each
+   analysis, because the service may use a substitute.
+3. Containers: set `COMPOSE_PROFILES=ai`, `AI_MODEL`, and `ANTHROPIC_API_KEY` in
+   `deploy/.env`, then `docker compose -f deploy/compose.yaml up -d --wait`.
+   Without containers: set `AI_MODEL` for the API and the worker and
+   `ANTHROPIC_API_KEY` for the worker, and run a worker with `-Q ai`. In
+   development both go in the git-ignored `.env` in the root of the repository,
+   which `tools/dev_services.py up` does not overwrite. On a machine with a
+   Claude Console sign-in (`ant auth login`) the key can be left empty.
+4. Ask for one explanation on the AI Security Analyst page. This is a paid request.
+
+To turn it off, empty `AI_MODEL` and restart the API and the worker. Earlier
+analyses stay readable.

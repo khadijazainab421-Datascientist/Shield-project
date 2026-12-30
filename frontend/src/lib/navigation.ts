@@ -27,9 +27,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Website Scans", href: "/website-scans", icon: ScanLine, status: "live" },
   { label: "Infrastructure", href: "/infrastructure", icon: Server, status: "soon" },
   { label: "Vulnerabilities", href: "/vulnerabilities", icon: Bug, status: "live" },
-  { label: "AI Security Analyst", href: "/ai-analyst", icon: Bot, status: "soon" },
+  { label: "AI Security Analyst", href: "/ai-analyst", icon: Bot, status: "live" },
   { label: "Reports", href: "/reports", icon: FileText, status: "live" },
-  { label: "Monitoring", href: "/monitoring", icon: Activity, status: "soon" },
+  { label: "Monitoring", href: "/monitoring", icon: Activity, status: "live" },
   { label: "Settings", href: "/settings", icon: Settings, status: "live" },
 ];
 

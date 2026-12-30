@@ -19,10 +19,12 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.session import session_scope
 from app.main import create_app
+from app.modules.ai.models import AiAnalysis
 from app.modules.assets.models import Asset, AssetComponent, AssetVerification
 from app.modules.audit.models import AuditLog
 from app.modules.auth.models import User, UserSession
 from app.modules.findings.models import Finding, FindingEvent
+from app.modules.monitoring.models import AssetMonitor
 from app.modules.notifications.models import Notification
 from app.modules.organizations import purge
 from app.modules.organizations.models import Organization, OrganizationMember
@@ -40,6 +42,7 @@ from tests.support.factories import (
     create_report,
     create_scan,
     create_scan_job,
+    now,
 )
 from tests.support.http import (
     CSRF_COOKIE,
@@ -59,6 +62,8 @@ TENANT_MODELS = (
     ScanScope,
     Scan,
     AssetComponent,
+    AssetMonitor,
+    AiAnalysis,
     AssetVerification,
     Asset,
     Notification,
@@ -93,6 +98,10 @@ def _tenant_data(admin_session: Session, organization: Organization, owner_id: s
     add_scope(admin_session, scan, asset)
     create_scan_job(admin_session, scan)
     create_asset_component(admin_session, organization, asset, scan)
+    admin_session.add(
+        AssetMonitor(organization_id=organization.id, asset_id=asset.id, frequency="daily", next_run_at=now())
+    )
+    admin_session.add(AiAnalysis(organization_id=organization.id, asset_id=asset.id, scan_id=scan.id))
     finding = create_finding(admin_session, organization, asset, scan)
     create_finding_event(admin_session, finding)
     create_report(admin_session, organization, asset, scan)
@@ -299,6 +308,8 @@ def test_purge_removes_tenant_data_and_keeps_every_audit_row(
         "scan_scope": 1,
         "scans": 1,
         "asset_components": 1,
+        "asset_monitors": 1,
+        "ai_analyses": 1,
         "asset_verifications": 1,
         "assets": 1,
         "notifications": 1,

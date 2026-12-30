@@ -11,6 +11,8 @@ export function notificationHref(notification: NotificationOut): string | null {
   // These name their assessment as well, so the more specific page comes first.
   const report = id("report_id");
   if (report) return `/reports/${report}`;
+  const analysis = id("analysis_id");
+  if (analysis) return `/ai-analyst?analysis=${analysis}`;
   const finding = id("finding_id");
   if (finding) return `/vulnerabilities/${finding}`;
   const scan = id("scan_id");

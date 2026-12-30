@@ -46,6 +46,16 @@ _QUEUE_UNAVAILABLE = "The assessment could not be queued. Please try again in a 
 Enqueue = Callable[[uuid.UUID, uuid.UUID], object]
 
 
+def scan_limits(settings: Settings) -> dict[str, int]:
+    """The limits stored with an assessment."""
+    return {
+        "base_timeout_seconds": settings.SCAN_BASE_TIMEOUT_SECONDS,
+        "extra_host_timeout_seconds": settings.SCAN_EXTRA_HOST_TIMEOUT_SECONDS,
+        "max_redirects": settings.SCAN_MAX_REDIRECTS,
+        "max_body_bytes": settings.SCAN_MAX_BODY_BYTES,
+    }
+
+
 def _active_hostnames(session: Session, organization_id: uuid.UUID, hostnames: Sequence[str]) -> list[str]:
     """The hostnames of the scope that a queued or running scan already holds."""
     rows = session.execute(
@@ -123,12 +133,7 @@ def create_scan(
         configuration={
             "hostnames": list(hostnames),
             "asset_ids": [str(asset.id) for asset in assets],
-            "limits": {
-                "base_timeout_seconds": settings.SCAN_BASE_TIMEOUT_SECONDS,
-                "extra_host_timeout_seconds": settings.SCAN_EXTRA_HOST_TIMEOUT_SECONDS,
-                "max_redirects": settings.SCAN_MAX_REDIRECTS,
-                "max_body_bytes": settings.SCAN_MAX_BODY_BYTES,
-            },
+            "limits": scan_limits(settings),
         },
     )
     session.add(scan)
@@ -363,4 +368,5 @@ __all__ = [
     "get_scan_detail",
     "list_asset_scans",
     "list_scans",
+    "scan_limits",
 ]

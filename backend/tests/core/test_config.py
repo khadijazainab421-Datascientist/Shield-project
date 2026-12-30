@@ -62,6 +62,10 @@ def test_a_valid_production_configuration_is_accepted() -> None:
             {"SCAN_VISIBILITY_TIMEOUT_SECONDS": 120, "REPORT_HARD_TIME_LIMIT_SECONDS": 120},
             "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed REPORT_HARD_TIME_LIMIT_SECONDS",
         ),
+        (
+            {"AI_MODEL": "some-model", "SCAN_VISIBILITY_TIMEOUT_SECONDS": 330, "SCAN_HARD_TIME_LIMIT_SECONDS": 320},
+            "SCAN_VISIBILITY_TIMEOUT_SECONDS must exceed 330",
+        ),
     ],
 )
 def test_production_refuses_development_and_test_settings(overrides: dict[str, object], fragment: str) -> None:

@@ -109,6 +109,9 @@ SCAN_QUEUE = "scans"
 MAINTENANCE_QUEUE = "maintenance"
 RUN_SCAN_TASK = "scans.run_scan"
 RECONCILE_SCANS_TASK = "scans.reconcile_stale"
+START_DUE_MONITORS_TASK = "monitoring.start_due"
+# Schedules one sweep handles at most; the next sweep continues.
+MONITOR_SWEEP_LIMIT = 50
 # A scan that is queued or running occupies its hostnames in the approved
 # scope; the partial unique index on `scan_scope` uses the same two statuses.
 ACTIVE_SCAN_STATUSES = ("queued", "running")
@@ -143,3 +146,27 @@ REPORT_ERROR_INTERNAL = "internal_error"
 # or its size or SHA-256 no longer matches the row.
 REPORT_ERROR_FILE_MISSING = "file_missing"
 REPORT_ERROR_INTEGRITY = "integrity_check_failed"
+
+# --- AI analyst ---------------------------------------------------------------------
+# A queue of its own, so that only the worker that consumes it needs the API key.
+AI_QUEUE = "ai"
+ANALYZE_FINDINGS_TASK = "ai.analyze_findings"
+# The most severe findings of an assessment that one analysis explains.
+AI_MAX_FINDINGS = 50
+# The visibility timeout must exceed the hard limit (config.py), and a row older
+# than the stale threshold has lost its worker.
+AI_SOFT_TIME_LIMIT_SECONDS = 300
+AI_HARD_TIME_LIMIT_SECONDS = 330
+AI_STALE_AFTER_SECONDS = 420
+# Machine-readable reasons stored in `ai_analyses.error`.
+AI_ERROR_ENQUEUE_FAILED = "enqueue_failed"
+AI_ERROR_WORKER_LOST = "worker_lost"
+AI_ERROR_NOT_CONFIGURED = "not_configured"
+AI_ERROR_NO_FINDINGS = "no_open_findings"
+AI_ERROR_PROVIDER_BUSY = "provider_busy"
+AI_ERROR_PROVIDER_UNAVAILABLE = "provider_unavailable"
+AI_ERROR_PROVIDER_REJECTED = "provider_rejected"
+AI_ERROR_REFUSED = "refused"
+AI_ERROR_INVALID_ANSWER = "invalid_answer"
+AI_ERROR_TIME_LIMIT = "time_limit_exceeded"
+AI_ERROR_INTERNAL = "internal_error"

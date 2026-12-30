@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,10 +21,12 @@ from app.core.constants import ATTESTATION_VERSION
 from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError
 from app.core.pagination import PageParams
 from app.db.helpers import rowcount, violates_constraint
+from app.modules.ai.models import AiAnalysis
 from app.modules.assets.models import Asset, AssetVerification
 from app.modules.assets.schemas import UpdateAssetRequest
 from app.modules.audit.service import record
 from app.modules.auth.service import PrincipalLike, RequestContext, utcnow
+from app.modules.monitoring.models import AssetMonitor
 from app.modules.reports.deletion import delete_reports_for_asset
 from app.modules.reports.storage import ReportStorage
 
@@ -218,6 +220,8 @@ def delete_asset(
     asset = get_asset(session, organization_id=principal.organization.id, asset_id=asset_id)
     asset.deleted_at = utcnow()
     cancelled = cancel_pending_challenges(session, asset_id=asset.id)
+    session.execute(delete(AssetMonitor).where(AssetMonitor.asset_id == asset.id))
+    session.execute(delete(AiAnalysis).where(AiAnalysis.asset_id == asset.id))
     try:
         removed = delete_reports_for_asset(
             session,

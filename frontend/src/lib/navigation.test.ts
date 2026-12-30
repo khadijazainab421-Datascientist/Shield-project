@@ -10,9 +10,9 @@ describe("the navigation", () => {
       "/website-scans": "live",
       "/infrastructure": "soon",
       "/vulnerabilities": "live",
-      "/ai-analyst": "soon",
+      "/ai-analyst": "live",
       "/reports": "live",
-      "/monitoring": "soon",
+      "/monitoring": "live",
       "/settings": "live",
     });
   });

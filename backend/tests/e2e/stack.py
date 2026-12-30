@@ -32,6 +32,7 @@ RATE_LIMITS = (
     "PASSWORD_RESET_RATE_LIMIT_PER_HOUR",
     "VERIFICATION_RATE_LIMIT_PER_HOUR",
     "SCAN_RATE_LIMIT_PER_HOUR",
+    "AI_RATE_LIMIT_PER_DAY",
 )
 # What the operator command line needs to work on the same database.
 CLI_SETTINGS = ("APP_ENV", "APP_BASE_URL", "DATABASE_URL", "WORKER_DATABASE_URL", "REDIS_URL", "MAIL_TRANSPORT")
@@ -58,6 +59,8 @@ def main() -> None:
     try:
         os.environ.update(dict.fromkeys(RATE_LIMITS, "1000"))
         os.environ["APP_BASE_URL"] = os.environ.get("E2E_BASE_URL", "http://127.0.0.1:3100")
+        # Turns the analyst on. The worker of this suite answers in place of the AI service.
+        os.environ["AI_MODEL"] = "e2e-model"
         os.environ["OUTBOX_DIR"] = str(state / "outbox")
 
         import uvicorn

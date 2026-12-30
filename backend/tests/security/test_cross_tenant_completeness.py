@@ -156,6 +156,8 @@ _DASHBOARD = "tests.dashboard.test_cross_tenant"
 _REPORTS = "tests.reports.test_report_cross_tenant"
 _NOTIFICATIONS = "tests.notifications.test_notifications_api"
 _AUDIT = "tests.audit.test_audit_api"
+_MONITORING = "tests.monitoring.test_monitor_api"
+_AI = "tests.ai.test_analyses"
 
 LEDGER: dict[str, Case] = {
     # Assets and ownership verification.
@@ -304,6 +306,19 @@ LEDGER: dict[str, Case] = {
         "test_every_organization_endpoint_returns_only_the_callers_organization",
         what="the caller's own members",
     ),
+    # AI analyses.
+    "GET /ai/status": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="platform-wide; names no organization's data"
+    ),
+    "GET /ai/analyses": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="the listing is the caller's"
+    ),
+    "POST /ai/analyses": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="404 for another organization's assessment"
+    ),
+    "GET /ai/analyses/{analysis_id}": Case(
+        _AI, "test_another_organizations_analyses_do_not_exist", what="404 for another organization's id"
+    ),
     # Reports.
     "GET /reports": Case(
         _REPORTS, "test_no_report_of_another_organization_is_ever_returned", what="the listing is the caller's"
@@ -335,6 +350,10 @@ LEDGER: dict[str, Case] = {
         "test_another_organizations_notifications_are_never_shown_or_changed",
         what="404 for another organization's id",
     ),
+    # Monitoring.
+    "GET /monitors": Case(_MONITORING, "test_another_organization_sees_and_changes_nothing", what="an empty list"),
+    "PUT /assets/{asset_id}/monitor": Case(_MONITORING, "test_another_organization_sees_and_changes_nothing"),
+    "DELETE /assets/{asset_id}/monitor": Case(_MONITORING, "test_another_organization_sees_and_changes_nothing"),
     # Audit log.
     "GET /audit-logs": Case(
         _AUDIT,

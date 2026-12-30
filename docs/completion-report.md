@@ -1152,3 +1152,48 @@ Open:
 - `findings.last_scan_id` has no index (`docs/04`). It would make the removal
   faster in a very large organization, and it needs a migration.
 - Item 26 (`alembic_version`) no longer waits for another migration.
+
+## 14. Addendum: Monitoring
+
+Added on 2026-12-30, on top of `b300dcb`, because the owner asked for the
+"coming soon" pages to be completed. This is the part of Phase 4 that needs no
+outside service: scheduled assessments, the comparison with the assessment
+before, and a notification when something changed. Migration `0005_asset_monitors`
+adds one table and one function.
+
+| Check | Result |
+|---|---|
+| Backend suite | 1,888 passed; 28 more than before, in `tests/monitoring/` and `tests/worker/test_monitors.py` |
+| Frontend suite | 297 passed, 6 of them new |
+| Browser tests | 10 passed, 1 of them new |
+| `deploy/smoke_test.py` on rebuilt images | 48 checks passed; one shows beat and the worker starting a due assessment |
+| `ruff`, `mypy`, `eslint`, `tsc` | Clean |
+
+Open: Infrastructure (Phase 2) and the AI Security Analyst (Phase 3) were still
+placeholders then (Section 15). Uptime checks and alerts by email are not part of this change.
+
+## 15. Addendum: AI Security Analyst
+
+Added on 2026-12-30, on top of the Monitoring change, for the same reason. This
+is the part of Phase 3 that explains and orders findings (`docs/architecture.md`,
+Section 7; `docs/security.md`, T15). Migration `0006_ai_analyses` adds one table,
+and `anthropic` is a new backend dependency. It is off until the operator sets it
+up (`docs/runbook.md`, Section 16).
+
+| Check | Result |
+|---|---|
+| Backend suite | 1,924 passed; 36 more than before |
+| Frontend suite | 303 passed, 6 of them new |
+| Browser tests | 11 passed, 1 of them new |
+| Migration round trip on an empty PostgreSQL 16 | Clean, and no difference from the models |
+| `deploy/smoke_test.py` on rebuilt images | 51 checks passed; only `worker-ai` holds the API key |
+| `ruff`, `mypy`, `eslint`, `tsc`, `pip-audit` | Clean, apart from the accepted `pillow` advisory |
+
+Open:
+
+- **No request has been made to the real AI service.** The tests run the real
+  client library against a stand-in, and the browser test replaces the answer.
+  The first real request needs the owner's credentials, and it is where the
+  quality of the text can be judged.
+- Free questions, a weekly summary, and advice inside the PDF report are not part
+  of this change. Infrastructure (Phase 2) is still a placeholder.

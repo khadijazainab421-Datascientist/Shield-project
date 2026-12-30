@@ -31,6 +31,8 @@ x-app-environment: &app-environment
   # `migrate` stores the audit period when it creates the schema; the rest is read at run time.
   AUDIT_RETENTION_MONTHS: ${AUDIT_RETENTION_MONTHS:-24}
   SCAN_RETENTION_MONTHS: ${SCAN_RETENTION_MONTHS:-12}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_RATE_LIMIT_PER_DAY: ${AI_RATE_LIMIT_PER_DAY:-10}
 
 x-hardening: &hardening
   read_only: true
@@ -157,7 +159,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  # Assessments and the stale-scan sweep. The only worker that reaches the internet.
+  # Assessments and the stale-scan sweep. The only worker that contacts assessed sites.
   worker-scans:
     <<: *app
     command: [celery, -A, "app.worker.celery_app:celery_app", worker, -Q, "scans,maintenance", --concurrency, "1"]
@@ -183,6 +185,21 @@ services:
     volumes: ["reports:/var/lib/cybershield/reports"]
     networks: [data]
     stop_grace_period: 2m
+    depends_on: *app-dependencies
+    healthcheck: *worker-healthcheck
+
+  # Asks the AI service about findings. Started when deploy/.env has COMPOSE_PROFILES=ai.
+  # The only service that holds the API key.
+  worker-ai:
+    <<: *app
+    profiles: [ai]
+    command: [celery, -A, "app.worker.celery_app:celery_app", worker, -Q, ai, --concurrency, "1"]
+    environment:
+      <<: *worker-environment
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    networks: [data, egress]
+    # Longer than the hard time limit of an analysis.
+    stop_grace_period: 6m
     depends_on: *app-dependencies
     healthcheck: *worker-healthcheck
 
@@ -222,7 +239,7 @@ networks:
   web: {} # the published port of the console
   app: { internal: true } # console -> API
   data: { internal: true } # API, workers, beat, migrate -> PostgreSQL and Redis
-  egress: {} # outbound only: mail, ownership checks, assessments
+  egress: {} # outbound only: mail, ownership checks, assessments, the AI service
 
 volumes:
   postgres-data:

@@ -1,9 +1,9 @@
 """The Celery application for the assessment and report worker (WP5-B, WP9).
 
-    celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance,reports --concurrency 1
+    celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance,reports,ai --concurrency 1
     celery -A app.worker.celery_app:celery_app beat
 
-Three queues:
+Four queues:
 
 * `scans` carries `scans.run_scan`. A message names one scan and the
   organization that owns it; everything else (the approved scope, the targets)
@@ -18,6 +18,8 @@ Three queues:
   and its organization; the task reads the assessment from the database inside
   the worker's own tenant-scoped transaction, builds the PDF, and stores it. It
   has a queue of its own so that a report never waits behind an assessment.
+* `ai` carries `ai.analyze_findings`, when the operator has set up the AI
+  analyst. Only its worker needs the key of the AI service.
 
 Delivery is at-least-once (`task_acks_late`) with a visibility timeout longer
 than the hard time limit, so a healthy assessment is never redelivered, and
@@ -25,7 +27,7 @@ than the hard time limit, so a healthy assessment is never redelivered, and
 the queue. Redelivery is safe because the task claims its scan with a single
 conditional update and never re-probes a scan that has already started.
 
-The API publishes through `enqueue_scan` and `enqueue_report`, which never
+The API publishes through `enqueue_scan`, `enqueue_report`, and `enqueue_analysis`, which never
 retry: a broker outage is reported to the caller at once instead of hiding
 behind a retry loop.
 """
@@ -41,7 +43,16 @@ from celery import Celery
 from kombu.exceptions import KombuError
 
 from app.core.config import Settings, get_settings
-from app.core.constants import GENERATE_REPORT_TASK, RECONCILE_SCANS_TASK, RUN_SCAN_TASK
+from app.core.constants import (
+    AI_HARD_TIME_LIMIT_SECONDS,
+    AI_QUEUE,
+    AI_SOFT_TIME_LIMIT_SECONDS,
+    ANALYZE_FINDINGS_TASK,
+    GENERATE_REPORT_TASK,
+    RECONCILE_SCANS_TASK,
+    RUN_SCAN_TASK,
+    START_DUE_MONITORS_TASK,
+)
 
 # Redis key that records "a message for this scan is believed to be in the
 # queue". It only suppresses duplicate re-publication by the reconciliation;
@@ -72,7 +83,9 @@ def celery_configuration(settings: Settings) -> dict[str, Any]:
         "task_routes": {
             RUN_SCAN_TASK: {"queue": settings.SCAN_QUEUE},
             RECONCILE_SCANS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
+            START_DUE_MONITORS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
             GENERATE_REPORT_TASK: {"queue": settings.REPORTS_QUEUE},
+            ANALYZE_FINDINGS_TASK: {"queue": AI_QUEUE},
         },
         "task_acks_late": True,
         "task_reject_on_worker_lost": True,
@@ -96,13 +109,29 @@ def celery_configuration(settings: Settings) -> dict[str, Any]:
                     # A sweep that could not run in time is not worth running late.
                     "expires": settings.SCAN_RECONCILE_INTERVAL_SECONDS,
                 },
-            }
+            },
+            "start-due-monitors": {
+                "task": START_DUE_MONITORS_TASK,
+                "schedule": float(settings.MONITOR_SWEEP_INTERVAL_SECONDS),
+                "options": {
+                    "queue": settings.MAINTENANCE_QUEUE,
+                    "expires": settings.MONITOR_SWEEP_INTERVAL_SECONDS,
+                },
+            },
         },
     }
 
 
 def build_celery_app(settings: Settings | None = None) -> Celery:
-    app = Celery("cybershield", include=("app.worker.tasks", "app.worker.report_tasks"))
+    app = Celery(
+        "cybershield",
+        include=(
+            "app.worker.tasks",
+            "app.worker.report_tasks",
+            "app.worker.monitor_tasks",
+            "app.worker.ai_tasks",
+        ),
+    )
     app.conf.update(celery_configuration(settings or get_settings()))
     return app
 
@@ -162,6 +191,24 @@ def enqueue_report(report_id: UUID | str, organization_id: UUID | str, *, settin
     return str(result.id)
 
 
+def enqueue_analysis(analysis_id: UUID | str, organization_id: UUID | str) -> str:
+    """Publish one AI analysis and return its task id. Not retried, like the others."""
+    try:
+        result = celery_app.send_task(
+            ANALYZE_FINDINGS_TASK,
+            args=[str(analysis_id), str(organization_id)],
+            queue=AI_QUEUE,
+            soft_time_limit=AI_SOFT_TIME_LIMIT_SECONDS,
+            time_limit=AI_HARD_TIME_LIMIT_SECONDS,
+            retry=False,
+            retry_policy={"max_retries": 0},
+            ignore_result=True,
+        )
+    except KombuError as exc:
+        raise BrokerUnavailable("the analysis could not be queued") from exc
+    return str(result.id)
+
+
 def _redis_client(settings: Settings) -> redis.Redis:
     return redis.Redis.from_url(settings.broker_url, socket_connect_timeout=2, socket_timeout=2)
 
@@ -206,6 +253,7 @@ __all__ = [
     "configure_celery",
     "dispatch_marker_present",
     "dispatch_marker_ttl",
+    "enqueue_analysis",
     "enqueue_report",
     "enqueue_scan",
     "mark_dispatched",

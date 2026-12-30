@@ -38,7 +38,8 @@ from pathlib import Path
 
 DEPLOY = Path(__file__).resolve().parent
 PASSWORDS = ("POSTGRES_PASSWORD", "DB_APP_PASSWORD", "DB_WORKER_PASSWORD", "DB_RETENTION_PASSWORD", "REDIS_PASSWORD")
-APP_SERVICES = ("api", "worker-scans", "worker-reports", "beat")
+PASSWORDS += ("ANTHROPIC_API_KEY",)  # a random value; no request is made with it
+APP_SERVICES = ("api", "worker-scans", "worker-reports", "worker-ai", "beat")
 SERVICES = ("postgres", "redis", *APP_SERVICES, "frontend")
 # Which generated passwords each long-running service may hold.
 ALLOWED_SECRETS = {
@@ -47,6 +48,7 @@ ALLOWED_SECRETS = {
     "api": {"DB_APP_PASSWORD", "REDIS_PASSWORD"},
     "worker-scans": {"DB_WORKER_PASSWORD", "REDIS_PASSWORD"},
     "worker-reports": {"DB_WORKER_PASSWORD", "REDIS_PASSWORD"},
+    "worker-ai": {"DB_WORKER_PASSWORD", "REDIS_PASSWORD", "ANTHROPIC_API_KEY"},
     "beat": {"REDIS_PASSWORD"},
     "frontend": set(),
 }
@@ -56,6 +58,7 @@ NETWORKS = {
     "api": {"app", "data", "egress"},
     "worker-scans": {"data", "egress"},
     "worker-reports": {"data"},
+    "worker-ai": {"data", "egress"},
     "beat": {"data"},
     "frontend": {"web", "app"},
 }
@@ -98,6 +101,8 @@ class Stack:
             "SMTP_STARTTLS": "false",
             "SMTP_FROM_EMAIL": "noreply@example.com",
             "TRUSTED_PROXY": "true",
+            "COMPOSE_PROFILES": "ai",
+            "AI_MODEL": "smoke-model",
             "FRONTEND_PORT": str(self.port),
         }
         env_file = directory / f"{name}.env"
@@ -290,7 +295,7 @@ COUNTS = """SELECT string_agg(format('%s=%s', relname,
 
 def restore_into(source: Stack, target: Stack, account: dict, expected: dict) -> None:
     """The runbook's backup and restore, into another cluster with other passwords."""
-    writers = ("api", "worker-scans", "worker-reports", "beat")
+    writers = ("api", "worker-scans", "worker-reports", "worker-ai", "beat")
     dump = source.compose("exec", "-T", "postgres", "pg_dump", "-U", "postgres", "--format=custom", "cybershield")
     files = source.compose("exec", "-T", "api", "tar", "-C", REPORTS_DIR, "-czf", "-", ".")
     counts = source.sql(COUNTS)
@@ -329,6 +334,20 @@ def check_retention(stack: Stack) -> None:
     check("retention: the old audit entry is gone", old == "0" and "1 removed" in output, output)
 
 
+def check_monitoring(stack: Stack) -> None:
+    """Beat and the worker start a scheduled assessment that is due, without anybody asking for it."""
+    stack.sql(
+        "INSERT INTO asset_monitors (organization_id, asset_id, created_by_user_id, frequency, next_run_at) "
+        "SELECT organization_id, id, attestation_user_id, 'daily', now() FROM assets"
+    )
+    query = "SELECT count(*) FROM scans WHERE configuration->>'trigger' = 'schedule' AND status <> 'queued'"
+    deadline = time.monotonic() + 100  # the sweep runs once a minute
+    while (started := stack.sql(query)) != "1" and time.monotonic() < deadline:
+        time.sleep(1)
+    monitor = stack.sql("SELECT last_outcome, next_run_at > now() + interval '23 hours' FROM asset_monitors")
+    check("monitoring: beat and the worker ran the due assessment", (started, monitor) == ("1", "queued|t"), monitor)
+
+
 def check_secrets(stacks: list[Stack], account: dict) -> None:
     for stack in stacks:
         logs = stack.compose("logs", *SERVICES, "migrate").decode()
@@ -363,6 +382,7 @@ def main() -> int:
             expected = exercise_application(stacks[0], Browser(stacks[0].port, "203.0.113.7"), account)
             restore_into(stacks[0], stacks[1], account, expected)
             check_retention(stacks[0])
+            check_monitoring(stacks[0])
             check_secrets(stacks, account)
         except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, ValueError) as error:
             check("smoke test ran to the end", False, str(error))
