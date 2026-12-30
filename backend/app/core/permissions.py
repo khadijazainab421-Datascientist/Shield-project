@@ -56,6 +56,7 @@ class Action(str, Enum):
     FINDING_READ = "finding.read"
     REPORT_READ = "report.read"
     DASHBOARD_READ = "dashboard.read"
+    MONITOR_READ = "monitor.read"
     REPORT_DOWNLOAD = "report.download"
     # Personal (viewer; not role-gated in practice)
     PROFILE_UPDATE = "profile.update"
@@ -69,6 +70,7 @@ class Action(str, Enum):
     SCAN_CANCEL = "scan.cancel"
     FINDING_TRIAGE = "finding.triage"
     REPORT_CREATE = "report.create"
+    MONITOR_MANAGE = "monitor.manage"
     # Admin
     ASSET_UPDATE = "asset.update"
     ASSET_DELETE = "asset.delete"
@@ -90,6 +92,7 @@ MINIMUM_ROLE: dict[Action, Role] = {
     Action.FINDING_READ: Role.VIEWER,
     Action.REPORT_READ: Role.VIEWER,
     Action.DASHBOARD_READ: Role.VIEWER,
+    Action.MONITOR_READ: Role.VIEWER,
     Action.REPORT_DOWNLOAD: Role.VIEWER,
     Action.PROFILE_UPDATE: Role.VIEWER,
     Action.PASSWORD_CHANGE: Role.VIEWER,
@@ -101,6 +104,7 @@ MINIMUM_ROLE: dict[Action, Role] = {
     Action.SCAN_CANCEL: Role.ANALYST,
     Action.FINDING_TRIAGE: Role.ANALYST,
     Action.REPORT_CREATE: Role.ANALYST,
+    Action.MONITOR_MANAGE: Role.ANALYST,
     Action.ASSET_UPDATE: Role.ADMIN,
     Action.ASSET_DELETE: Role.ADMIN,
     Action.AUDIT_READ: Role.ADMIN,

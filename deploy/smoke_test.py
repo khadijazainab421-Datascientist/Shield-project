@@ -329,6 +329,20 @@ def check_retention(stack: Stack) -> None:
     check("retention: the old audit entry is gone", old == "0" and "1 removed" in output, output)
 
 
+def check_monitoring(stack: Stack) -> None:
+    """Beat and the worker start a scheduled assessment that is due, without anybody asking for it."""
+    stack.sql(
+        "INSERT INTO asset_monitors (organization_id, asset_id, created_by_user_id, frequency, next_run_at) "
+        "SELECT organization_id, id, attestation_user_id, 'daily', now() FROM assets"
+    )
+    query = "SELECT count(*) FROM scans WHERE configuration->>'trigger' = 'schedule' AND status <> 'queued'"
+    deadline = time.monotonic() + 100  # the sweep runs once a minute
+    while (started := stack.sql(query)) != "1" and time.monotonic() < deadline:
+        time.sleep(1)
+    monitor = stack.sql("SELECT last_outcome, next_run_at > now() + interval '23 hours' FROM asset_monitors")
+    check("monitoring: beat and the worker ran the due assessment", (started, monitor) == ("1", "queued|t"), monitor)
+
+
 def check_secrets(stacks: list[Stack], account: dict) -> None:
     for stack in stacks:
         logs = stack.compose("logs", *SERVICES, "migrate").decode()
@@ -363,6 +377,7 @@ def main() -> int:
             expected = exercise_application(stacks[0], Browser(stacks[0].port, "203.0.113.7"), account)
             restore_into(stacks[0], stacks[1], account, expected)
             check_retention(stacks[0])
+            check_monitoring(stacks[0])
             check_secrets(stacks, account)
         except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, ValueError) as error:
             check("smoke test ran to the end", False, str(error))

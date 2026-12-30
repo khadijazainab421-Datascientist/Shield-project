@@ -89,6 +89,8 @@ class PersistenceCounts:
     findings_new: int = 0
     findings_updated: int = 0
     findings_reopened: int = 0
+    findings_returned: int = 0
+    findings_absent: int = 0
     components: int = 0
 
     @property
@@ -372,6 +374,9 @@ def build_summary(result: ScanResult, counts: PersistenceCounts) -> dict[str, An
             "new": counts.findings_new,
             "updated": counts.findings_updated,
             "reopened": counts.findings_reopened,
+            # Against the assessment before this one: detected again, and not detected any more.
+            "returned": counts.findings_returned,
+            "absent": counts.findings_absent,
             "by_severity": by_severity,
         },
         "components": counts.components,
@@ -417,7 +422,7 @@ def persist_result(session: Session, plan: ScanPlan, result: ScanResult) -> Pers
     still running with no cancellation request; the transaction commits with
     that lock held, so nothing here can outlive a cancellation.
     """
-    new = updated = reopened = components = 0
+    new = updated = reopened = returned = absent = components = 0
     now = _utc_now()
     for host in result.hosts:
         asset_id = plan.asset_for(host.hostname)
@@ -425,15 +430,21 @@ def persist_result(session: Session, plan: ScanPlan, result: ScanResult) -> Pers
             continue
         assessed = _assessed_rules(host)
         seen = {fingerprint(item.rule_id, host.hostname, item.discriminator) for item in host.findings}
-        added, changed, opened = _persist_findings(session, plan, asset_id, host, now)
+        added, changed, opened, back = _persist_findings(session, plan, asset_id, host, now)
         new += added
         updated += changed
         reopened += opened
+        returned += back
         if assessed is None or assessed:
-            _mark_findings_absent(session, plan, asset_id, assessed, seen)
+            absent += _mark_findings_absent(session, plan, asset_id, assessed, seen)
         components += _persist_components(session, plan, asset_id, host, now)
     return PersistenceCounts(
-        findings_new=new, findings_updated=updated, findings_reopened=reopened, components=components
+        findings_new=new,
+        findings_updated=updated,
+        findings_reopened=reopened,
+        findings_returned=returned,
+        findings_absent=absent,
+        components=components,
     )
 
 
@@ -443,7 +454,7 @@ def _persist_findings(
     asset_id: uuid.UUID,
     host: HostResult,
     now: datetime,
-) -> tuple[int, int, int]:
+) -> tuple[int, int, int, int]:
     existing = {
         finding.fingerprint: finding
         for finding in session.scalars(
@@ -452,7 +463,7 @@ def _persist_findings(
             .with_for_update()
         )
     }
-    new = updated = reopened = 0
+    new = updated = reopened = returned = 0
     for candidate in host.findings:
         rule = get_rule(candidate.rule_id)
         key = fingerprint(candidate.rule_id, host.hostname, candidate.discriminator)
@@ -490,6 +501,7 @@ def _persist_findings(
         previous_hash = row.evidence_hash
         row.last_scan_id = plan.scan_id
         row.last_seen_at = now
+        returned += int(not row.detected_in_latest)
         row.detected_in_latest = True
         row.rule_version = rule.version
         row.severity = rule.severity
@@ -506,7 +518,7 @@ def _persist_findings(
             _reopen(session, plan, row, now)
             reopened += 1
     session.flush()
-    return new, updated, reopened
+    return new, updated, reopened, returned
 
 
 def _reopen(session: Session, plan: ScanPlan, row: Finding, now: datetime) -> None:
@@ -537,8 +549,11 @@ def _mark_findings_absent(
     asset_id: uuid.UUID,
     assessed: set[str] | None,
     seen: set[str],
-) -> None:
-    """Mark the findings whose rule was assessed and did not fire as not detected in the latest scan."""
+) -> int:
+    """Mark the findings whose rule was assessed and did not fire as not detected in the latest scan.
+
+    Returns how many the previous assessment had still detected.
+    """
     statement = update(Finding).where(
         Finding.organization_id == plan.organization_id,
         Finding.asset_id == asset_id,
@@ -548,7 +563,7 @@ def _mark_findings_absent(
         statement = statement.where(Finding.fingerprint.notin_(seen))
     if assessed is not None:  # a non-empty set: the rules that were assessed
         statement = statement.where(Finding.rule_id.in_(sorted(assessed)))
-    session.execute(statement.values(detected_in_latest=False, updated_at=_utc_now()))
+    return rowcount(session.execute(statement.values(detected_in_latest=False, updated_at=_utc_now())))
 
 
 def _persist_components(

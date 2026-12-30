@@ -14,7 +14,9 @@ exploitable, and the platform never attempts exploitation.
 
 Phase 1 (work packages WP0 to WP12) is implemented and tested, together with the
 notification bell, the audit-log view, the organization-deletion dialog, the
-container deployment, and the browser tests that followed it.
+container deployment, the browser tests, and scheduled assessments (Monitoring)
+that followed it. The Infrastructure and AI Security Analyst pages are still
+placeholders for later phases.
 
 The optional demo seed of the roadmap is **not in this repository**. Old
 assessments, reports, and audit entries are removed by a command that the
@@ -169,7 +171,7 @@ backend/
     worker/        Celery application, assessment task, report task
     cli.py         operator commands
     main.py        the ASGI application
-  migrations/      Alembic revisions 0001 to 0004
+  migrations/      Alembic revisions 0001 to 0005
   tests/           the backend suite
   tools/           dev_services.py
 frontend/          Next.js application and browser tests (see frontend/README.md)

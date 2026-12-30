@@ -453,6 +453,8 @@ def test_the_summary_reports_what_ran_and_what_was_found() -> None:
         "new": 3,
         "updated": 0,
         "reopened": 0,
+        "returned": 0,
+        "absent": 0,
         "by_severity": {"critical": 0, "high": 0, "medium": 2, "low": 0, "info": 1},
     }
     assert summary["components"] == 1

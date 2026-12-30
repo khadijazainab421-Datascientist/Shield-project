@@ -109,6 +109,9 @@ SCAN_QUEUE = "scans"
 MAINTENANCE_QUEUE = "maintenance"
 RUN_SCAN_TASK = "scans.run_scan"
 RECONCILE_SCANS_TASK = "scans.reconcile_stale"
+START_DUE_MONITORS_TASK = "monitoring.start_due"
+# Schedules one sweep handles at most; the next sweep continues.
+MONITOR_SWEEP_LIMIT = 50
 # A scan that is queued or running occupies its hostnames in the approved
 # scope; the partial unique index on `scan_scope` uses the same two statuses.
 ACTIVE_SCAN_STATUSES = ("queued", "running")

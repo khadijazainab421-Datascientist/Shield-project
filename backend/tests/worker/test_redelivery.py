@@ -34,6 +34,7 @@ from app.core.constants import (
     RECONCILE_SCANS_TASK,
     RUN_SCAN_TASK,
     SCAN_ERROR_WORKER_LOST,
+    START_DUE_MONITORS_TASK,
 )
 from app.modules.audit.models import AuditLog
 from app.modules.findings.models import Finding
@@ -530,6 +531,7 @@ def test_the_celery_configuration_matches_the_settings(tasks: Any, settings: Set
     assert configuration["task_routes"] == {
         RUN_SCAN_TASK: {"queue": settings.SCAN_QUEUE},
         RECONCILE_SCANS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
+        START_DUE_MONITORS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
         GENERATE_REPORT_TASK: {"queue": settings.REPORTS_QUEUE},
     }
     # At-least-once delivery, with a visibility timeout longer than the hard time limit.
@@ -547,6 +549,11 @@ def test_the_celery_configuration_matches_the_settings(tasks: Any, settings: Set
     assert schedule["schedule"] == float(settings.SCAN_RECONCILE_INTERVAL_SECONDS)
     assert schedule["options"]["queue"] == settings.MAINTENANCE_QUEUE
     assert schedule["options"]["expires"] == settings.SCAN_RECONCILE_INTERVAL_SECONDS
+
+    schedule = configuration["beat_schedule"]["start-due-monitors"]
+    assert schedule["task"] == START_DUE_MONITORS_TASK
+    assert schedule["schedule"] == float(settings.MONITOR_SWEEP_INTERVAL_SECONDS)
+    assert schedule["options"]["queue"] == settings.MAINTENANCE_QUEUE
 
     # The task itself carries the time limits.
     assert tasks.run_scan.soft_time_limit == settings.SCAN_SOFT_TIME_LIMIT_SECONDS

@@ -44,6 +44,7 @@ from app.modules.assets.models import Asset, AssetComponent, AssetVerification
 from app.modules.audit.service import record
 from app.modules.auth.models import UserSession
 from app.modules.findings.models import Finding, FindingEvent
+from app.modules.monitoring.models import AssetMonitor
 from app.modules.notifications.models import Notification
 from app.modules.organizations.models import Organization, OrganizationMember
 from app.modules.reports.models import Report
@@ -69,6 +70,7 @@ TENANT_TABLES_IN_DELETE_ORDER: tuple[Table, ...] = (
     _table(AssetComponent),
     _table(Scan),
     _table(AssetVerification),
+    _table(AssetMonitor),
     _table(Asset),
     _table(Notification),
     _table(OrganizationMember),

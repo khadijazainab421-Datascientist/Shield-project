@@ -247,6 +247,7 @@ def test_no_asset_route_takes_an_organization_id(settings: Settings) -> None:
         "/api/v1/assets",
         "/api/v1/assets/{asset_id}",
         "/api/v1/assets/{asset_id}/components",  # WP6
+        "/api/v1/assets/{asset_id}/monitor",
         "/api/v1/assets/{asset_id}/scans",
         "/api/v1/assets/{asset_id}/verifications",
         "/api/v1/assets/{asset_id}/verify",

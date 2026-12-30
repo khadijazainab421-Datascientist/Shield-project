@@ -41,7 +41,12 @@ from celery import Celery
 from kombu.exceptions import KombuError
 
 from app.core.config import Settings, get_settings
-from app.core.constants import GENERATE_REPORT_TASK, RECONCILE_SCANS_TASK, RUN_SCAN_TASK
+from app.core.constants import (
+    GENERATE_REPORT_TASK,
+    RECONCILE_SCANS_TASK,
+    RUN_SCAN_TASK,
+    START_DUE_MONITORS_TASK,
+)
 
 # Redis key that records "a message for this scan is believed to be in the
 # queue". It only suppresses duplicate re-publication by the reconciliation;
@@ -72,6 +77,7 @@ def celery_configuration(settings: Settings) -> dict[str, Any]:
         "task_routes": {
             RUN_SCAN_TASK: {"queue": settings.SCAN_QUEUE},
             RECONCILE_SCANS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
+            START_DUE_MONITORS_TASK: {"queue": settings.MAINTENANCE_QUEUE},
             GENERATE_REPORT_TASK: {"queue": settings.REPORTS_QUEUE},
         },
         "task_acks_late": True,
@@ -96,13 +102,21 @@ def celery_configuration(settings: Settings) -> dict[str, Any]:
                     # A sweep that could not run in time is not worth running late.
                     "expires": settings.SCAN_RECONCILE_INTERVAL_SECONDS,
                 },
-            }
+            },
+            "start-due-monitors": {
+                "task": START_DUE_MONITORS_TASK,
+                "schedule": float(settings.MONITOR_SWEEP_INTERVAL_SECONDS),
+                "options": {
+                    "queue": settings.MAINTENANCE_QUEUE,
+                    "expires": settings.MONITOR_SWEEP_INTERVAL_SECONDS,
+                },
+            },
         },
     }
 
 
 def build_celery_app(settings: Settings | None = None) -> Celery:
-    app = Celery("cybershield", include=("app.worker.tasks", "app.worker.report_tasks"))
+    app = Celery("cybershield", include=("app.worker.tasks", "app.worker.report_tasks", "app.worker.monitor_tasks"))
     app.conf.update(celery_configuration(settings or get_settings()))
     return app
 

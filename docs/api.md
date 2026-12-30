@@ -84,6 +84,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `finding.read` | `viewer` | `GET /findings`, `GET /findings/summary`, `GET /findings/{finding_id}`, `GET /findings/{finding_id}/events` |
 | `report.read` | `viewer` | `GET /reports`, `GET /reports/{report_id}` |
 | `dashboard.read` | `viewer` | `GET /dashboard/severity-distribution`, `GET /dashboard/summary`, `GET /dashboard/trends` |
+| `monitor.read` | `viewer` | `GET /monitors` |
 | `report.download` | `viewer` | `GET /reports/{report_id}/download` |
 | `profile.update` | `viewer` | `GET /auth/me`, `PATCH /auth/me` |
 | `password.change` | `viewer` | `POST /auth/change-password` |
@@ -95,6 +96,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `scan.cancel` | `analyst` | `POST /scans/{scan_id}/cancel` |
 | `finding.triage` | `analyst` | `PATCH /findings/{finding_id}` |
 | `report.create` | `analyst` | `POST /reports` |
+| `monitor.manage` | `analyst` | `PUT /assets/{asset_id}/monitor`, `DELETE /assets/{asset_id}/monitor` |
 | `asset.update` | `admin` | `PATCH /assets/{asset_id}` |
 | `asset.delete` | `admin` | `DELETE /assets/{asset_id}` |
 | `audit.read` | `admin` | `GET /audit-logs` |
@@ -232,9 +234,19 @@ Three read routes that share one rate-limit allowance. The summary's `range` app
 | `GET /dashboard/summary` | Read the organization's dashboard summary | `dashboard.read` | `viewer` | — | `200` `DashboardSummaryOut` | — | `range` |
 | `GET /dashboard/trends` | Read the organization's posture trend and assessment history | `dashboard.read` | `viewer` | — | `200` `DashboardTrendsOut` | — | `range` |
 
+### Monitoring
+
+A schedule belongs to one verified asset. The worker starts the assessment when it is due, so no route here contacts a target. The first assessment is one full period after the schedule was set or changed. Repeating a `PUT` changes nothing. `latest` and `previous` are the asset's two latest completed assessments, scheduled or not. An organization can have `MONITOR_MAX_PER_ORGANIZATION` (25) schedules; one more answers `409` `monitor_limit_reached`. An asset that is not verified answers `409` `asset_not_verified`, and a caller without a verified email address gets `403` `email_not_verified`.
+
+| Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
+|---|---|---|---|---|---|---|---|
+| `GET /monitors` | List the organization's schedules | `monitor.read` | `viewer` | — | `200` `Page[MonitorOut]` | — | `limit`, `offset` |
+| `PUT /assets/{asset_id}/monitor` | Schedule an asset's assessments | `monitor.manage` | `analyst` | required | `200` `MonitorOut` | `SetMonitorRequest` | — |
+| `DELETE /assets/{asset_id}/monitor` | Remove an asset's schedule | `monitor.manage` | `analyst` | required | `204` | — | — |
+
 ### Notifications
 
-Each notification belongs to one member of one organization, and only that member can read or mark it. The kinds are `asset_verified`, `scan_completed`, `scan_failed`, `scan_cancelled`, `critical_finding`, `report_ready`, and `report_failed`; `critical_finding` is written once, when an assessment is the first to report a critical finding. `GET /notifications` is newest first and carries `unread_count` for the whole feed. Marking a notification that is already read changes nothing. The console's bell polls `GET /notifications` once a minute, so that route alone does not count as activity for the idle timeout of the session.
+Each notification belongs to one member of one organization, and only that member can read or mark it. The kinds are `asset_verified`, `scan_completed`, `scan_failed`, `scan_cancelled`, `critical_finding`, `monitor_changes`, `report_ready`, and `report_failed`; a scheduled assessment writes `monitor_changes` in place of `scan_completed`, and only when its findings differ from the assessment before it; `critical_finding` is written once, when an assessment is the first to report a critical finding. `GET /notifications` is newest first and carries `unread_count` for the whole feed. Marking a notification that is already read changes nothing. The console's bell polls `GET /notifications` once a minute, so that route alone does not count as activity for the idle timeout of the session.
 
 | Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
 |---|---|---|---|---|---|---|---|
@@ -645,6 +657,38 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 |---|---|---|---|
 | `message` | string | yes | — |
 
+### MonitorAssessmentOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `scan_id` | string (uuid) | yes | — |
+| `finished_at` | string (date-time) or null | yes | — |
+| `posture_score` | integer or null | yes | — |
+| `findings` | integer or null | yes | — |
+| `new` | integer or null | yes | — |
+| `returned` | integer or null | yes | — |
+| `no_longer_detected` | integer or null | yes | — |
+
+`returned` and `no_longer_detected` are null for an assessment stored before they were recorded.
+
+### MonitorOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `id` | string (uuid) | yes | — |
+| `asset_id` | string (uuid) | yes | — |
+| `asset_name` | string | yes | — |
+| `hostname` | string | yes | — |
+| `asset_verified` | boolean | yes | — |
+| `frequency` | enum: `daily`, `weekly`, `monthly` | yes | — |
+| `next_run_at` | string (date-time) | yes | — |
+| `last_run_at` | string (date-time) or null | yes | — |
+| `last_outcome` | enum: `queued`, `already_active`, `asset_not_verified` or null | yes | — |
+| `latest` | `MonitorAssessmentOut` or null | yes | — |
+| `previous` | `MonitorAssessmentOut` or null | yes | — |
+| `created_at` | string (date-time) | yes | — |
+| `updated_at` | string (date-time) | yes | — |
+
 ### NotificationOut
 
 | Field | Type | Required | Default |
@@ -734,6 +778,15 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 | Field | Type | Required | Default |
 |---|---|---|---|
 | `items` | array of `MemberOut` | yes | — |
+| `total` | integer | yes | — |
+| `limit` | integer | yes | — |
+| `offset` | integer | yes | — |
+
+### Page[MonitorOut]
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `items` | array of `MonitorOut` | yes | — |
 | `total` | integer | yes | — |
 | `limit` | integer | yes | — |
 | `offset` | integer | yes | — |
@@ -916,6 +969,12 @@ Enum: `viewer`, `analyst`, `admin`, `owner`.
 | `ip_address` | string or null | yes | — |
 | `user_agent` | string or null | yes | — |
 | `current` | boolean | yes | — |
+
+### SetMonitorRequest
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `frequency` | enum: `daily`, `weekly`, `monthly` | yes | — |
 
 ### SeverityCounts
 

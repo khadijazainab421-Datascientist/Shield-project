@@ -12,7 +12,7 @@ describe("the navigation", () => {
       "/vulnerabilities": "live",
       "/ai-analyst": "soon",
       "/reports": "live",
-      "/monitoring": "soon",
+      "/monitoring": "live",
       "/settings": "live",
     });
   });

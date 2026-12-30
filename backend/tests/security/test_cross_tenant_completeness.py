@@ -156,6 +156,7 @@ _DASHBOARD = "tests.dashboard.test_cross_tenant"
 _REPORTS = "tests.reports.test_report_cross_tenant"
 _NOTIFICATIONS = "tests.notifications.test_notifications_api"
 _AUDIT = "tests.audit.test_audit_api"
+_MONITORING = "tests.monitoring.test_monitor_api"
 
 LEDGER: dict[str, Case] = {
     # Assets and ownership verification.
@@ -335,6 +336,10 @@ LEDGER: dict[str, Case] = {
         "test_another_organizations_notifications_are_never_shown_or_changed",
         what="404 for another organization's id",
     ),
+    # Monitoring.
+    "GET /monitors": Case(_MONITORING, "test_another_organization_sees_and_changes_nothing", what="an empty list"),
+    "PUT /assets/{asset_id}/monitor": Case(_MONITORING, "test_another_organization_sees_and_changes_nothing"),
+    "DELETE /assets/{asset_id}/monitor": Case(_MONITORING, "test_another_organization_sees_and_changes_nothing"),
     # Audit log.
     "GET /audit-logs": Case(
         _AUDIT,

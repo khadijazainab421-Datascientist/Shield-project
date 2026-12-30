@@ -81,6 +81,8 @@ class Settings(BaseSettings):
     # A running scan whose heartbeat is older than this has lost its worker.
     SCAN_STALE_AFTER_SECONDS: int = Field(default=120, ge=30, le=3600)
     SCAN_RECONCILE_INTERVAL_SECONDS: int = Field(default=60, ge=10, le=3600)
+    MONITOR_SWEEP_INTERVAL_SECONDS: int = Field(default=60, ge=10, le=3600)
+    MONITOR_MAX_PER_ORGANIZATION: int = Field(default=25, ge=1, le=1000)
     SCAN_HEARTBEAT_INTERVAL_SECONDS: int = Field(default=10, ge=1, le=300)
     SCAN_TASK_MAX_RETRIES: int = Field(default=3, ge=0, le=10)
     SCAN_TASK_RETRY_DELAY_SECONDS: int = Field(default=5, ge=1, le=300)

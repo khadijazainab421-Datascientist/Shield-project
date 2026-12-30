@@ -22,7 +22,7 @@ set*; no number in this document is a policy unless the code sets it.
 | API | `./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65` | Serves the HTTP API. *Run here* |
 | Worker, assessments | `./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q scans,maintenance --concurrency 1` | Runs assessments (`scans`) and the stale-scan sweep (`maintenance`). *Run here* |
 | Worker, reports | `./.venv/bin/celery -A app.worker.celery_app:celery_app worker -Q reports --concurrency 1` | Generates PDF reports. *Run here* |
-| Beat | `./.venv/bin/celery -A app.worker.celery_app:celery_app beat` | Publishes the sweep every `SCAN_RECONCILE_INTERVAL_SECONDS` (60 seconds). *Run here* |
+| Beat | `./.venv/bin/celery -A app.worker.celery_app:celery_app beat` | Publishes the stale-scan sweep every `SCAN_RECONCILE_INTERVAL_SECONDS` and the one that starts scheduled assessments every `MONITOR_SWEEP_INTERVAL_SECONDS` (60 seconds each). *Run here* |
 | Frontend | `npm run build`, then `npm start` (from `frontend/`) | Serves the console on port 3000 and proxies `/api/*` and `/health/*` to `BACKEND_URL`. *Run here* as `next start` |
 
 One worker with `-Q scans,maintenance,reports` serves all three queues. Two
@@ -328,6 +328,7 @@ raises an alert.
 | Sign-in and other limited routes answer `503` "Rate limiting is temporarily unavailable" | Redis is unreachable; the limiter fails closed | Restore Redis. The routes become available again without a restart |
 | `POST /scans` or `POST /reports` answers `503` | The broker could not be reached | The scan or report is recorded as `failed` with `enqueue_failed`; nothing is retried in the background. Restore the broker; the user starts the assessment or requests the report again |
 | An assessment stays `queued` | No worker is consuming `scans`, or the broker lost the message | Check the worker. The sweep re-publishes a queued scan once its dispatch marker has expired (`SCAN_STALE_AFTER_SECONDS` + 2 × `SCAN_RECONCILE_INTERVAL_SECONDS`, 240 seconds by default), which needs beat and a worker on `maintenance` |
+| Scheduled assessments do not start | Beat is not running, no worker consumes `maintenance`, or the asset is not verified | Check beat and the worker. The Monitoring page says why the last date was skipped |
 | An assessment stays `running` | The worker died after claiming it | The sweep fails it as `worker_lost` once the heartbeat is older than 120 seconds. With one worker it waits for the running assessment, so run a second worker with `-Q maintenance` |
 | An assessment fails with `asset_not_scannable` | An asset was deleted, revoked, or its hostname changed after the assessment was created | The owner verifies the asset again and starts a new assessment |
 | A report stays `queued` or `generating` | The worker on `reports` is down, or it died after claiming the row | No sweep looks for it. A new request for the same assessment marks a stale report `failed` (`worker_lost`) after 300 seconds and queues a new one; a redelivered message may also take over a stale `generating` row |
@@ -345,7 +346,7 @@ raises an alert.
 4. Restart the API, the worker or workers, and beat.
 5. Check `GET /health/ready`.
 
-The four migrations define `downgrade()` functions. The test suite runs them
+The five migrations define `downgrade()` functions. The test suite runs them
 on empty databases (`tests/db/test_migrations.py`): upgrade to head, downgrade
 to base, and upgrade again; and the steps down from `0004` to `0003` and from
 `0002` to `0001`.

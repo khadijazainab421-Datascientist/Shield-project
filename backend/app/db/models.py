@@ -6,6 +6,7 @@ from app.modules.assets.models import Asset, AssetComponent, AssetVerification
 from app.modules.audit.models import AuditLog, RetentionPolicy
 from app.modules.auth.models import EmailToken, User, UserSession
 from app.modules.findings.models import Finding, FindingEvent
+from app.modules.monitoring.models import AssetMonitor
 from app.modules.notifications.models import Notification
 from app.modules.organizations.models import Organization, OrganizationMember
 from app.modules.reports.models import Report
@@ -14,6 +15,7 @@ from app.modules.scans.models import Scan, ScanJob, ScanScope
 __all__ = [
     "Asset",
     "AssetComponent",
+    "AssetMonitor",
     "AssetVerification",
     "AuditLog",
     "EmailToken",

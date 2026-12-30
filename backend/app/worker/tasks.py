@@ -58,6 +58,7 @@ from app.modules.findings.models import Finding
 from app.modules.organizations.models import Organization
 from app.modules.scans.models import Scan, ScanScope
 from app.modules.scans.persistence import (
+    PersistenceCounts,
     ScanPlan,
     ScanTarget,
     build_observations,
@@ -378,24 +379,48 @@ def _complete_once(plan: ScanPlan, result: ScanResult) -> str:
                 "truncated_by_deadline": result.truncated_by_deadline,
             },
         )
-        notify(
-            session,
-            plan,
-            kind="scan_completed",
-            title="Assessment completed",
-            body=(
-                f"The assessment of {plan.primary_hostname} finished with "
-                f"{counts.findings_total} finding{'s' if counts.findings_total != 1 else ''}."
-            ),
-            payload={
-                "scan_id": plan.scan_id,
-                "status": OUTCOME_COMPLETED,
-                "findings": counts.findings_total,
-                "posture_score": scan.summary["posture_score"],
-            },
-        )
+        payload = {
+            "scan_id": plan.scan_id,
+            "status": OUTCOME_COMPLETED,
+            "findings": counts.findings_total,
+            "posture_score": scan.summary["posture_score"],
+        }
+        if scan.configuration.get("trigger") == "schedule":
+            _notify_changes(session, plan, counts, payload)
+        else:
+            notify(
+                session,
+                plan,
+                kind="scan_completed",
+                title="Assessment completed",
+                body=(
+                    f"The assessment of {plan.primary_hostname} finished with "
+                    f"{counts.findings_total} finding{'s' if counts.findings_total != 1 else ''}."
+                ),
+                payload=payload,
+            )
         _notify_new_critical_findings(session, plan)
         return OUTCOME_COMPLETED
+
+
+def _notify_changes(session: Session, plan: ScanPlan, counts: PersistenceCounts, payload: dict[str, Any]) -> None:
+    """A scheduled assessment is announced only when it differs from the one before it."""
+    changes = {
+        "new": counts.findings_new,
+        "detected again": counts.findings_returned,
+        "no longer detected": counts.findings_absent,
+    }
+    parts = [f"{count} {label}" for label, count in changes.items() if count]
+    if not parts:
+        return
+    notify(
+        session,
+        plan,
+        kind="monitor_changes",
+        title="Changes detected",
+        body=f"Findings of {plan.primary_hostname} since the last assessment: {', '.join(parts)}.",
+        payload=payload,
+    )
 
 
 def _notify_new_critical_findings(session: Session, plan: ScanPlan) -> None:

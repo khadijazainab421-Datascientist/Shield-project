@@ -40,6 +40,8 @@ from app.modules.dashboard.router import router as dashboard_router
 from app.modules.findings.router import asset_components_router, scan_findings_router
 from app.modules.findings.router import router as findings_router
 from app.modules.health.router import router as health_router
+from app.modules.monitoring.router import asset_monitor_router
+from app.modules.monitoring.router import router as monitoring_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.organizations.router import router as organizations_router
 from app.modules.reports.router import router as reports_router
@@ -167,6 +169,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(asset_components_router)
     application.include_router(dashboard_router)
     application.include_router(reports_router)
+    application.include_router(monitoring_router)
+    application.include_router(asset_monitor_router)
     application.include_router(notifications_router)
     application.include_router(audit_router)
     return application

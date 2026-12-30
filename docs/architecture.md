@@ -61,11 +61,11 @@ exception handler per error family, and includes the routers.
 
 | Package | Responsibility |
 |---|---|
-| `app/core/` | `config.py` (97 settings and the production validators), `errors.py` (the error envelope), `middleware.py` (request id, body limit, security headers, access log), `logging.py` (JSON logs with redaction), `permissions.py` (roles, actions, the matrix), `rate_limit.py`, `redaction.py`, `security.py` (Argon2id, tokens), `pagination.py`, `schemas.py`, `constants.py` |
+| `app/core/` | `config.py` (99 settings and the production validators), `errors.py` (the error envelope), `middleware.py` (request id, body limit, security headers, access log), `logging.py` (JSON logs with redaction), `permissions.py` (roles, actions, the matrix), `rate_limit.py`, `redaction.py`, `security.py` (Argon2id, tokens), `pagination.py`, `schemas.py`, `constants.py` |
 | `app/db/` | Engine and session, the transaction-local tenant context, role bootstrap, model registry |
 | `app/modules/` | One package per feature: router, schemas, service, models |
 | `app/scanner/` | The assessment package. No web-framework or database imports |
-| `app/worker/` | Celery application, the assessment task, the report task, progress and heartbeat |
+| `app/worker/` | Celery application, the assessment task, the report task, the sweep that starts scheduled assessments, progress and heartbeat |
 | `app/cli.py` | Operator commands; a local process with no network listener |
 
 | Module | Router prefix | Responsibility | Tables |
@@ -77,6 +77,7 @@ exception handler per error family, and includes the routers.
 | `findings` | `/api/v1/findings` | Findings, counts, triage, history; also the findings of an assessment and the components of an asset | `findings`, `finding_events`, `asset_components` |
 | `reports` | `/api/v1/reports` | Report requests, listing, download, collection, PDF, private storage, deletion with the asset | `reports` |
 | `dashboard` | `/api/v1/dashboard` | Summary, trends, severity distribution | — |
+| `monitoring` | `/api/v1/monitors` | Schedules of assessments, and what changed between the two latest | `asset_monitors` |
 | `notifications` | `/api/v1/notifications` | The caller's own feed, read by the bell; rows are written by the ownership check and the worker | `notifications` |
 | `audit` | — | Append-only audit rows, written in the transaction of the change they record | `audit_logs` |
 | `health` | `/`, `/health` | Service index, liveness, readiness | — |
@@ -127,8 +128,8 @@ request. The application never creates tables itself; only Alembic does.
 
 ## 6. Data model
 
-Seventeen tables, created by migration `0001_initial_schema` and changed by
-`0002` to `0004`.
+Eighteen tables, created by migration `0001_initial_schema` and changed by
+`0002` to `0005`, which adds `asset_monitors`.
 
 | Table | Purpose |
 |---|---|
@@ -140,6 +141,7 @@ Seventeen tables, created by migration `0001_initial_schema` and changed by
 | `assets` | Organization, type, normalized hostname, scheme, verification state, attestation, soft delete |
 | `asset_verifications` | Challenge method, status, SHA-256 of the value, expiry, attempts, redacted evidence |
 | `scans` | Status, configuration, summary, observations, heartbeat, cancellation request, error |
+| `asset_monitors` | At most one schedule per asset: frequency, next date, last outcome |
 | `scan_jobs` | One row per hostname and check group: status, duration, error |
 | `scan_scope` | The approved scope: scan, asset, role, hostname as approved, release time |
 | `findings` | Rule id and version, severity, evidence status, triage status, evidence, texts, fingerprint, first and last seen |
@@ -173,7 +175,7 @@ role is missing. None is a superuser and none may bypass row-level security.
 | Role | Login | Used by | Privileges |
 |---|---|---|---|
 | `cybershield_app` | yes | API, CLI | Read and write the tenant tables; `SELECT`, `INSERT` on `audit_logs`; no `UPDATE`, `DELETE`, or `TRUNCATE` there; no `EXECUTE` on the purge function; read-only on `retention_policy` |
-| `cybershield_worker` | yes | Celery worker | `SELECT` on `organizations`, `assets`; `SELECT`, `INSERT` on `scan_jobs`, `asset_components`, `findings`, `finding_events`, `notifications`, `audit_logs`; `SELECT`, `UPDATE` on `scans`, `scan_scope`, `reports`; never `DELETE`; no access to `users` |
+| `cybershield_worker` | yes | Celery worker | `SELECT` on `organizations`, `assets`; `SELECT`, `INSERT` on `scan_jobs`, `asset_components`, `findings`, `finding_events`, `notifications`, `audit_logs`; `SELECT`, `UPDATE` on `scans`, `scan_scope`, `reports`; `EXECUTE` on `stale_scan_candidates` and `start_due_monitor`; never `DELETE`; no access to `users` or `asset_monitors` |
 | `audit_purger` | no | Owns `audit_retention_purge` | `SELECT`, `INSERT`, `DELETE` on `audit_logs`; `SELECT` on `retention_policy` |
 | `audit_retention` | yes | `retention run` only | `EXECUTE` on `audit_retention_purge`; no direct table access |
 
@@ -196,7 +198,15 @@ redelivered; a killed worker's message returns to the queue.
 |---|---|---|
 | `scans` | `scans.run_scan` | One assessment |
 | `maintenance` | `scans.reconcile_stale` | Periodic sweep, every 60 seconds by default (beat) |
+| `maintenance` | `monitoring.start_due` | Starts the scheduled assessments that are due, every 60 seconds by default (beat) |
 | `reports` | `reports.generate` | One PDF report |
+
+**Scheduled assessments.** The worker role cannot insert a scan or a scope row.
+`start_due_monitor` (migration `0005`), a `SECURITY DEFINER` function, does it:
+it takes one schedule that is due, writes the queued assessment of that one
+verified asset, and sets the next date. Its caller names no asset and no
+hostname. An asset that is not verified, or whose hostname is being assessed, is
+skipped until the next date, and missed dates are not made up for.
 
 The worker connects as `cybershield_worker` and refuses to start without
 `WORKER_DATABASE_URL`. It never uses the application's connection.
@@ -314,7 +324,7 @@ Next.js 16 with the App Router, React 19, TypeScript, and Tailwind CSS 4.
 - List filters, the asset page's tabs, and the technology filter live in the
   URL. The assessment page and the report page poll while work is in progress.
 - Every number comes from the API. Pages for later phases (AI analyst,
-  infrastructure, monitoring) show a "not available yet" notice with what is
+  infrastructure) show a "not available yet" notice with what is
   planned, and have no controls.
 - Tests are Vitest in jsdom with `fetch` replaced by a handler, so the real API
   client runs.
@@ -394,6 +404,8 @@ the files of a deleted asset.
   same assessment. No sweep looks for it.
 - Retention runs when the operator's scheduler runs it (`docs/runbook.md`,
   Section 8). A scheduled job inside the platform is Phase 4.
+- Monitoring compares assessments. It does not check uptime, and its alerts are
+  in-app notifications to the member who set the schedule, not emails.
 - The findings of an assessment are not a snapshot: the list shows the findings
   whose most recent observation is that assessment, so a finding that a later
   assessment observed again is no longer listed under the earlier one.

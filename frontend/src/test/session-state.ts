@@ -29,9 +29,19 @@ const VIEWER = [
   "finding.read",
   "report.read",
   "dashboard.read",
+  "monitor.read",
   "report.download",
 ];
-const ANALYST = [...VIEWER, "asset.create", "asset.verify", "scan.create", "scan.cancel", "finding.triage", "report.create"];
+const ANALYST = [
+  ...VIEWER,
+  "asset.create",
+  "asset.verify",
+  "scan.create",
+  "scan.cancel",
+  "finding.triage",
+  "report.create",
+  "monitor.manage",
+];
 const ADMIN = [...ANALYST, "asset.update", "asset.delete", "audit.read", "members.manage"];
 const OWNER = [...ADMIN, "members.manage_owner", "organization.update", "organization.delete"];
 

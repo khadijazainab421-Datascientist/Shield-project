@@ -1152,3 +1152,22 @@ Open:
 - `findings.last_scan_id` has no index (`docs/04`). It would make the removal
   faster in a very large organization, and it needs a migration.
 - Item 26 (`alembic_version`) no longer waits for another migration.
+
+## 14. Addendum: Monitoring
+
+Added on 2026-12-30, on top of `b300dcb`, because the owner asked for the
+"coming soon" pages to be completed. This is the part of Phase 4 that needs no
+outside service: scheduled assessments, the comparison with the assessment
+before, and a notification when something changed. Migration `0005_asset_monitors`
+adds one table and one function.
+
+| Check | Result |
+|---|---|
+| Backend suite | 1,888 passed; 28 more than before, in `tests/monitoring/` and `tests/worker/test_monitors.py` |
+| Frontend suite | 297 passed, 6 of them new |
+| Browser tests | 10 passed, 1 of them new |
+| `deploy/smoke_test.py` on rebuilt images | 48 checks passed; one shows beat and the worker starting a due assessment |
+| `ruff`, `mypy`, `eslint`, `tsc` | Clean |
+
+Open: Infrastructure (Phase 2) and the AI Security Analyst (Phase 3) are still
+placeholders. Uptime checks and alerts by email are not part of this change.
