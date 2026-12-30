@@ -306,6 +306,12 @@ LEDGER: dict[str, Case] = {
         "test_every_organization_endpoint_returns_only_the_callers_organization",
         what="the caller's own members",
     ),
+    # Infrastructure.
+    "GET /infrastructure": Case(
+        "tests.infrastructure.test_infrastructure",
+        "test_another_organizations_servers_are_not_listed",
+        what="the listing is the caller's",
+    ),
     # AI analyses.
     "GET /ai/status": Case(
         _AI, "test_another_organizations_analyses_do_not_exist", what="platform-wide; names no organization's data"

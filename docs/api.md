@@ -79,7 +79,7 @@ Every route that is not public declares exactly one action; `backend/tests/secur
 | `members.read` | `viewer` | `GET /organizations/current/members` |
 | `asset.read` | `viewer` | `GET /assets`, `GET /assets/{asset_id}` |
 | `verification.read` | `viewer` | `GET /assets/{asset_id}/verifications` |
-| `component.read` | `viewer` | `GET /assets/{asset_id}/components` |
+| `component.read` | `viewer` | `GET /assets/{asset_id}/components`, `GET /infrastructure` |
 | `scan.read` | `viewer` | `GET /assets/{asset_id}/scans`, `GET /scans`, `GET /scans/{scan_id}`, `GET /scans/{scan_id}/findings` |
 | `finding.read` | `viewer` | `GET /findings`, `GET /findings/summary`, `GET /findings/{finding_id}`, `GET /findings/{finding_id}/events` |
 | `report.read` | `viewer` | `GET /reports`, `GET /reports/{report_id}` |
@@ -247,6 +247,14 @@ A schedule belongs to one verified asset. The worker starts the assessment when 
 | `PUT /assets/{asset_id}/monitor` | Schedule an asset's assessments | `monitor.manage` | `analyst` | required | `200` `MonitorOut` | `SetMonitorRequest` | — |
 | `DELETE /assets/{asset_id}/monitor` | Remove an asset's schedule | `monitor.manage` | `analyst` | required | `204` | — | — |
 
+### Infrastructure
+
+The servers behind the organization's assets, by hostname, as the latest completed assessment whose scope held the hostname saw them. The route reads stored assessments and contacts no target. Assessments contact ports 80 and 443 only. `snapshot` is null when that assessment has no record of the server, which is the case for one that ran before the record existed. `changes` compares it with the assessment before, whose time is `compared_with`; something that either of them could not determine is not a change.
+
+| Route | Purpose | Action | Min role | CSRF | Success | Body | Query |
+|---|---|---|---|---|---|---|---|
+| `GET /infrastructure` | List the servers behind the organization's assets | `component.read` | `viewer` | — | `200` `Page[InfrastructureHostOut]` | — | `limit`, `offset` |
+
 ### AI analyst
 
 An analysis explains the open and in-progress findings of an asset's latest completed assessment and puts them in the order to fix them. The worker asks the AI service, so no route here contacts it: poll `GET /ai/analyses/{analysis_id}` until `status` is `ready` or `failed`. `POST` answers `409` with `ai_not_configured` when the operator has not set the analyst up, `scan_not_completed`, `scan_not_latest` when the asset has a newer completed assessment, `no_open_findings`, or `analysis_in_progress`. It is limited to `AI_RATE_LIMIT_PER_DAY` (10) requests per organization in 24 hours. `result` covers the 50 most severe findings; `findings_total` counts all of them. `error` is a reason such as `not_configured`, `provider_busy`, or `invalid_answer`.
@@ -319,6 +327,8 @@ Read-only, newest first, for the caller's organization. No route writes, changes
 | `GET /notifications` | `unread` | boolean or null | — | Only unread (or only read) notifications. |
 | `GET /notifications` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
 | `GET /notifications` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
+| `GET /infrastructure` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
+| `GET /infrastructure` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /organizations/current/members` | `limit` | integer (1–100) | `20` | Page size, 1 to 100. |
 | `GET /organizations/current/members` | `offset` | integer (min 0) | `0` | Rows to skip, 0 or more. |
 | `GET /reports` | `scan_id` | string (uuid) or null | — | Only the reports of this assessment. |
@@ -505,6 +515,16 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 | `metadata` | object | yes | — |
 | `source` | string | yes | — |
 | `created_at` | string (date-time) | yes | — |
+
+### CertificateOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `subject` | string | yes | — |
+| `issuer` | string | yes | — |
+| `not_before` | string (date-time) | yes | — |
+| `not_after` | string (date-time) | yes | — |
+| `fingerprint_sha256` | string | yes | — |
 
 ### ChallengeOut
 
@@ -694,6 +714,28 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 |---|---|---|---|
 | `detail` | array of `ValidationError` | no | — |
 
+### InfrastructureChangeOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `kind` | enum: `addresses`, `ports`, `certificate`, `tls_versions` | yes | — |
+| `removed` | array of string | yes | — |
+| `added` | array of string | yes | — |
+
+### InfrastructureHostOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `asset_id` | string (uuid) | yes | — |
+| `asset_name` | string | yes | — |
+| `hostname` | string | yes | — |
+| `scan_id` | string (uuid) or null | yes | — |
+| `assessed_at` | string (date-time) or null | yes | — |
+| `snapshot` | `SnapshotOut` or null | yes | — |
+| `compared_with` | string (date-time) or null | yes | — |
+| `changes` | array of `InfrastructureChangeOut` | yes | — |
+| `technologies` | array of `TechnologyOut` | yes | — |
+
 ### IssueChallengeRequest
 
 | Field | Type | Required | Default |
@@ -859,6 +901,15 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 | `limit` | integer | yes | — |
 | `offset` | integer | yes | — |
 
+### Page[InfrastructureHostOut]
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `items` | array of `InfrastructureHostOut` | yes | — |
+| `total` | integer | yes | — |
+| `limit` | integer | yes | — |
+| `offset` | integer | yes | — |
+
 ### Page[MemberOut]
 
 | Field | Type | Required | Default |
@@ -903,6 +954,13 @@ The 68 schemas of the OpenAPI document, with their fields as the application dec
 | `total` | integer | yes | — |
 | `limit` | integer | yes | — |
 | `offset` | integer | yes | — |
+
+### PortOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `port` | integer | yes | — |
+| `state` | enum: `open`, `closed`, `unknown` | yes | — |
 
 ### PosturePoint
 
@@ -1088,6 +1146,24 @@ Enum: `viewer`, `analyst`, `admin`, `owner`.
 | `count` | integer | yes | — |
 | `share` | number | yes | — |
 
+### SnapshotOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `addresses` | array of string | yes | — |
+| `ports` | array of `PortOut` | yes | — |
+| `certificate` | `CertificateOut` or null | yes | — |
+| `tls_versions` | array of string | yes | — |
+| `tls_versions_unknown` | array of string | yes | — |
+
+### TechnologyOut
+
+| Field | Type | Required | Default |
+|---|---|---|---|
+| `category` | string | yes | — |
+| `name` | string | yes | — |
+| `version` | string or null | yes | — |
+
 ### TokenRequest
 
 | Field | Type | Required | Default |
@@ -1183,7 +1259,7 @@ The roadmap (`docs/01` §5.5) names routes that belong to later phases. They are
 | Route | Phase | State |
 |---|---|---|
 | `/ai/analyze` | 3 | Delivered as `/ai/analyses` |
-| Infrastructure and CVE intelligence routes | 2 | Deferred |
+| CVE intelligence routes; infrastructure scanning beyond `GET /infrastructure` | 2 | Deferred |
 | Invitations | 4 | Deferred |
 
 ## Regenerating this document

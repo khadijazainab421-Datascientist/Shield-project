@@ -1196,4 +1196,26 @@ Open:
   The first real request needs the owner's credentials, and it is where the
   quality of the text can be judged.
 - Free questions, a weekly summary, and advice inside the PDF report are not part
-  of this change. Infrastructure (Phase 2) is still a placeholder.
+  of this change.
+
+## 16. Addendum: Infrastructure
+
+Added on 2026-12-30, on top of `279e159`, for the same reason. No page is a
+placeholder any more. An assessment now records what it saw of the server of each
+hostname (addresses, ports 80 and 443, certificate, TLS versions) among its
+observations, and `GET /infrastructure` shows the latest record, what changed,
+and the detected technologies. It makes no new connection to a target, and it
+needs no migration.
+
+| Check | Result |
+|---|---|
+| Backend suite | 1,933 passed; 9 more than before |
+| Frontend suite | 304 passed |
+| Browser tests | 12 passed, 1 of them new |
+| `deploy/smoke_test.py` on rebuilt images | 51 checks passed |
+| `ruff`, `mypy`, `eslint`, `tsc` | Clean |
+
+Not included, and still Phase 2: ports other than 80 and 443, host scanners
+(Nmap, Lynis, Trivy), and CVE data. Contacting other ports needs a way to prove
+control of the server itself, not only of a hostname that points at it.
+Assessments that ran before this change have no record of the server.

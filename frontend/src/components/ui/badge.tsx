@@ -142,7 +142,3 @@ export function ScanJobStatusBadge({ status }: { status: ScanJobStatus }) {
 export function RoleBadge({ role }: { role: Role }) {
   return <Badge tone={role === "owner" || role === "admin" ? "accent" : "neutral"}>{titleCase(role)}</Badge>;
 }
-
-export function SoonBadge({ label = "Coming soon" }: { label?: string }) {
-  return <Badge tone="neutral">{label}</Badge>;
-}

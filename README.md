@@ -15,8 +15,7 @@ exploitable, and the platform never attempts exploitation.
 Phase 1 (work packages WP0 to WP12) is implemented and tested, together with the
 notification bell, the audit-log view, the organization-deletion dialog, the
 container deployment, the browser tests, scheduled assessments (Monitoring),
-and the AI Security Analyst that followed it. The Infrastructure page is still a
-placeholder for a later phase.
+the AI Security Analyst, and the Infrastructure page that followed it.
 
 The optional demo seed of the roadmap is **not in this repository**. Old
 assessments, reports, and audit entries are removed by a command that the

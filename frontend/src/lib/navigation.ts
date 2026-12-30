@@ -11,26 +11,22 @@ import {
   Settings,
 } from "lucide-react";
 
-/** `live` pages call the API; `soon` pages have no API behind them yet. */
-export type NavStatus = "live" | "soon";
-
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  status: NavStatus;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { label: "Overview", href: "/", icon: LayoutDashboard, status: "live" },
-  { label: "Assets", href: "/assets", icon: Globe, status: "live" },
-  { label: "Website Scans", href: "/website-scans", icon: ScanLine, status: "live" },
-  { label: "Infrastructure", href: "/infrastructure", icon: Server, status: "soon" },
-  { label: "Vulnerabilities", href: "/vulnerabilities", icon: Bug, status: "live" },
-  { label: "AI Security Analyst", href: "/ai-analyst", icon: Bot, status: "live" },
-  { label: "Reports", href: "/reports", icon: FileText, status: "live" },
-  { label: "Monitoring", href: "/monitoring", icon: Activity, status: "live" },
-  { label: "Settings", href: "/settings", icon: Settings, status: "live" },
+  { label: "Overview", href: "/", icon: LayoutDashboard },
+  { label: "Assets", href: "/assets", icon: Globe },
+  { label: "Website Scans", href: "/website-scans", icon: ScanLine },
+  { label: "Infrastructure", href: "/infrastructure", icon: Server },
+  { label: "Vulnerabilities", href: "/vulnerabilities", icon: Bug },
+  { label: "AI Security Analyst", href: "/ai-analyst", icon: Bot },
+  { label: "Reports", href: "/reports", icon: FileText },
+  { label: "Monitoring", href: "/monitoring", icon: Activity },
+  { label: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function activeNavItem(pathname: string): NavItem | undefined {

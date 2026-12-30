@@ -88,7 +88,7 @@ def run(ctx: CheckContext) -> GroupResult:
     return result
 
 
-def _certificate_evidence(certificate: CertificateInfo) -> dict[str, object]:
+def certificate_evidence(certificate: CertificateInfo) -> dict[str, object]:
     return {
         "subject": truncate(certificate.subject, 300),
         "issuer": truncate(certificate.issuer, 300),
@@ -100,7 +100,7 @@ def _certificate_evidence(certificate: CertificateInfo) -> dict[str, object]:
 
 def _validity(ctx: CheckContext, result: GroupResult, certificate: CertificateInfo) -> None:
     now = ctx.now
-    evidence = _certificate_evidence(certificate)
+    evidence = certificate_evidence(certificate)
     evidence["checked_at"] = now.isoformat()
     if now < certificate.not_before:
         result.add_finding("TLS-002", ctx.host, "", {**evidence, "state": "not_yet_valid"})
@@ -165,7 +165,7 @@ def _chain(ctx: CheckContext, result: GroupResult, certificate: CertificateInfo)
         return
     code = chain.verify_code
     evidence: dict[str, object] = {
-        **_certificate_evidence(certificate),
+        **certificate_evidence(certificate),
         "verify_code": code,
         "verify_message": truncate(chain.verify_message or "", 200),
         "self_signed": certificate.is_self_signed,
@@ -207,6 +207,7 @@ def _chain(ctx: CheckContext, result: GroupResult, certificate: CertificateInfo)
 def _protocols(ctx: CheckContext, result: GroupResult) -> None:
     for rule_id, version in (("TLS-009", "TLSv1"), ("TLS-010", "TLSv1.1"), ("TLS-013", "TLSv1.3")):
         outcome = ctx.tls.protocol(version)
+        ctx.tls_versions[version] = True if outcome.ok else False if outcome.error == "handshake_failed" else None
         if outcome.ok:
             if rule_id != "TLS-013":
                 result.add_finding(rule_id, ctx.host, "", {"protocol": version, "cipher": outcome.cipher})

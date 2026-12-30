@@ -567,3 +567,40 @@ export interface AnalysisItem {
 export interface AnalysisOut extends AnalysisSummaryOut {
   result: { summary: string; findings_total: number; findings: AnalysisItem[] } | null;
 }
+
+// Infrastructure
+
+export type PortState = "open" | "closed" | "unknown";
+
+/** What one assessment saw of the server of one hostname. */
+export interface InfrastructureSnapshot {
+  addresses: string[];
+  ports: { port: number; state: PortState }[];
+  certificate: {
+    subject: string;
+    issuer: string;
+    not_before: string;
+    not_after: string;
+    fingerprint_sha256: string;
+  } | null;
+  tls_versions: string[];
+  tls_versions_unknown: string[];
+}
+
+export interface InfrastructureChange {
+  kind: "addresses" | "ports" | "certificate" | "tls_versions";
+  removed: string[];
+  added: string[];
+}
+
+export interface InfrastructureHostOut {
+  asset_id: string;
+  asset_name: string;
+  hostname: string;
+  scan_id: string | null;
+  assessed_at: string | null;
+  snapshot: InfrastructureSnapshot | null;
+  compared_with: string | null;
+  changes: InfrastructureChange[];
+  technologies: { category: string; name: string; version: string | null }[];
+}

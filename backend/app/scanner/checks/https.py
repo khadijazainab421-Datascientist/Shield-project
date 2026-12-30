@@ -25,6 +25,7 @@ def run(ctx: CheckContext) -> GroupResult:
     result = GroupResult()
     host = ctx.host
     inspection = ctx.tls.inspect()
+    ctx.inspection = inspection
     ctx.https_available = inspection.ok
     if not inspection.ok:
         result.add_finding(
@@ -104,10 +105,12 @@ def _check_port_80(ctx: CheckContext, result: GroupResult) -> None:
         response = ctx.client.fetch(url, scope=ctx.scope, follow_redirects=False, deadline=ctx.deadline)
     except FetchError as exc:
         if exc.reason == "connection_refused":
+            ctx.port_80 = "closed"
             result.add_observation(host, "port_80_not_listening", {})
         else:
             result.add_not_assessed(host, "https", f"port_80_{exc.reason}", ("HTTP-001",))
         return
+    ctx.port_80 = "open"
     if response.status_code not in REDIRECT_STATUSES:
         result.add_finding(
             "HTTP-001",

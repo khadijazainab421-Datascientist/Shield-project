@@ -73,11 +73,6 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }: Side
                   )}
                 />
                 {!compact ? <span className="truncate">{item.label}</span> : null}
-                {item.status === "soon" && !compact ? (
-                  <span className="ml-auto rounded-full border border-line px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
-                    Soon
-                  </span>
-                ) : null}
               </Link>
             );
           })}
