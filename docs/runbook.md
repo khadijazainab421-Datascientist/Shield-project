@@ -59,6 +59,9 @@ cd backend
 ./.venv/bin/python tools/dev_services.py down
 ```
 
+`./start.sh` in the root of the repository does this, starts the API, the worker,
+beat, and the console as well, and stops all of them with Ctrl+C.
+
 `up` starts a PostgreSQL server (TCP disabled, Unix socket in
 `backend/.dev-data/pgdata`) and a Redis server on `127.0.0.1` with a generated
 password and append-only persistence, creates the four database roles, migrates
@@ -147,12 +150,8 @@ tables itself. `db bootstrap` needs a superuser connection in
 `MIGRATION_DATABASE_URL` and warns when a role password is empty, in which case
 it does not set that password.
 
-The application role holds `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
-`alembic_version`: migration `0001` grants it those rights on every table in
-`public`, and Alembic's version table is one of them. No application code writes
-to the table, and no permission was changed for the rehearsal; the observation
-is recorded as a security review item in `docs/completion-report.md` (Section 6,
-item 26).
+The application role has no right on `alembic_version`: migration `0007` takes
+away what `0001` granted it on every table in `public`.
 
 ## 6. Operator commands
 
@@ -350,7 +349,7 @@ raises an alert.
 4. Restart the API, the worker or workers, and beat.
 5. Check `GET /health/ready`.
 
-The six migrations define `downgrade()` functions. The test suite runs them
+The seven migrations define `downgrade()` functions. The test suite runs them
 on empty databases (`tests/db/test_migrations.py`): upgrade to head, downgrade
 to base, and upgrade again; and the steps down from `0004` to `0003` and from
 `0002` to `0001`.

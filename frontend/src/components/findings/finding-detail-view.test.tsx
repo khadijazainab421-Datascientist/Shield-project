@@ -75,7 +75,7 @@ describe("the finding page", () => {
       "href",
       "https://www.rfc-editor.org/rfc/rfc8446",
     );
-    expect(screen.getByText(/CVE intelligence for known/)).toBeInTheDocument();
+    expect(screen.getByText(/not matched against lists/)).toBeInTheDocument();
   });
 
   it("names the member who triaged the finding", async () => {

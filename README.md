@@ -50,8 +50,11 @@ python3.11 -m venv .venv
 ./.venv/bin/python tools/dev_services.py up
 ```
 
-`up` prints how to start the API and the worker. Start the three processes
-below, each in its own terminal, from `backend/`:
+Then, from the root of the repository, `./start.sh` starts everything in one
+terminal and Ctrl+C stops it. It installs what a `git pull` added, starts
+PostgreSQL and Redis, and applies new migrations first.
+
+To run the parts separately instead, start the three processes below, each in its own terminal, from `backend/`:
 
 ```bash
 ./.venv/bin/uvicorn app.main:app --reload --port 8000 --timeout-keep-alive 65
@@ -170,7 +173,7 @@ backend/
     worker/        Celery application, assessment task, report task
     cli.py         operator commands
     main.py        the ASGI application
-  migrations/      Alembic revisions 0001 to 0006
+  migrations/      Alembic revisions 0001 to 0007
   tests/           the backend suite
   tools/           dev_services.py
 frontend/          Next.js application and browser tests (see frontend/README.md)
