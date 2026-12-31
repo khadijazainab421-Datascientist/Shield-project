@@ -117,9 +117,6 @@ satisfies items 2, 3, and 5; the others depend on the operator.
   resolver and connection function, and the browser suite runs the whole flow
   with a local stand-in for the website. It has not been exercised against a
   real website.
-- **The application role can write to `alembic_version`.** No code does. A
-  migration that revokes the right is open (`docs/completion-report.md`,
-  Section 6, item 26).
 - **`pillow` 13.0.0, a dependency of ReportLab, has CVE-2026-137940**, for which
   no fixed release exists. It needs `ImageMath` to run on an untrusted TIFF
   image; the platform loads no images, so the code is not reachable.

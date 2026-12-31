@@ -69,7 +69,7 @@ describe("the vulnerabilities page", () => {
     expect(within(table).getByText("Open")).toBeInTheDocument();
     expect(within(table).getByText("In progress")).toBeInTheDocument();
     expect(screen.getByText("Showing 1–2 of 2 · Page 1 of 1")).toBeInTheDocument();
-    expect(screen.getByText(/CVE intelligence for known/)).toBeInTheDocument();
+    expect(screen.getByText(/not matched against lists/)).toBeInTheDocument();
   });
 
   it("shows the counts of the API without changing them", async () => {

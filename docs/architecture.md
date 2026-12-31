@@ -131,7 +131,7 @@ request. The application never creates tables itself; only Alembic does.
 ## 6. Data model
 
 Nineteen tables, created by migration `0001_initial_schema` and changed by
-`0002` to `0006`; `0005` adds `asset_monitors` and `0006` adds `ai_analyses`.
+`0002` to `0007`; `0005` adds `asset_monitors` and `0006` adds `ai_analyses`.
 
 | Table | Purpose |
 |---|---|

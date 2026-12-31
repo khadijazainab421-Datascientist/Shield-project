@@ -72,7 +72,7 @@ def test_upgrade_check_downgrade_and_upgrade_again(services: Services) -> None:
         assert public_tables(url) == MODEL_TABLES | {"alembic_version"}
 
         current = run_alembic(["current"], url)
-        assert "0006_ai_analyses (head)" in current.stdout
+        assert "0007_least_privilege_and_index (head)" in current.stdout
 
         result = run_alembic(["check"], url)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -166,6 +166,30 @@ def test_second_migration_adds_and_removes_only_the_membership_lookup_policy(ser
         assert run_alembic(["downgrade", "0001_initial_schema"], url).returncode == 0
         assert membership_policies(url) == ["tenant_isolation"]
         assert public_tables(url) == first
+
+
+def test_the_application_role_has_no_right_on_the_version_table(services: Services) -> None:
+    def rights(url: str) -> list[bool]:
+        engine = create_engine(url)
+        try:
+            with engine.connect() as connection:
+                return [
+                    bool(
+                        connection.scalar(
+                            text("SELECT has_table_privilege('cybershield_app', 'alembic_version', :right)"),
+                            {"right": right},
+                        )
+                    )
+                    for right in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")
+                ]
+        finally:
+            engine.dispose()
+
+    with fresh_database(services.admin_url, MIGRATION_DATABASE) as url:
+        assert run_alembic(["upgrade", "head"], url).returncode == 0
+        assert rights(url) == [False] * 5
+        assert run_alembic(["downgrade", "0006_ai_analyses"], url).returncode == 0
+        assert rights(url) == [True, True, True, True, False]
 
 
 def test_the_fourth_migration_grants_the_worker_read_and_update_on_reports_only(services: Services) -> None:

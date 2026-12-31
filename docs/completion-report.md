@@ -1219,3 +1219,31 @@ Not included, and still Phase 2: ports other than 80 and 443, host scanners
 (Nmap, Lynis, Trivy), and CVE data. Contacting other ports needs a way to prove
 control of the server itself, not only of a hostname that points at it.
 Assessments that ran before this change have no record of the server.
+
+## 17. Addendum: the last open items
+
+Added on 2026-12-31, on top of `dd0b037`.
+
+- Migration `0007_least_privilege_and_index` closes item 26 of Section 6: the
+  application role has no right on `alembic_version`. It also adds the index on
+  `findings.last_scan_id` that Section 13 lists as open.
+- `./start.sh` starts and stops the development environment in one terminal. The
+  development services no longer start a second Redis server on the same data, or
+  stop another program that has the recorded process id after a restart.
+- The notice on the findings pages no longer promises CVE data in a later phase.
+
+| Check | Result |
+|---|---|
+| Backend suite | 1,935 passed, 2 of them new |
+| Frontend suite | 304 passed |
+| Browser tests | 12 passed |
+| Migration round trip on an empty PostgreSQL 16 | Clean, and no difference from the models |
+| `deploy/smoke_test.py` on rebuilt images | 51 checks passed |
+| `start.sh`, run twice in a copy of the repository | Ready, healthy, and stopped without leftovers |
+| `ruff`, `mypy`, `eslint`, `tsc` | Clean |
+
+**What is left needs the owner**, not code: a server and a domain for production
+with the rehearsals of `docs/runbook.md` Section 15, a backup schedule, and
+credentials for the AI service. Parts of the later roadmap phases that this
+delivery does not include: CVE data, server scanning, invitations, MFA, and
+alerts by email.

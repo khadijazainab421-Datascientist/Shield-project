@@ -56,6 +56,7 @@ class Finding(TimestampMixin, Base):
         Index("ix_findings_organization_triage", "organization_id", "triage_status"),
         Index("ix_findings_organization_last_seen", "organization_id", "last_seen_at"),
         Index("ix_findings_asset_id", "asset_id"),
+        Index("ix_findings_last_scan_id", "last_scan_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()

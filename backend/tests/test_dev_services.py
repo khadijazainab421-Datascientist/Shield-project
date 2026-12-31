@@ -176,3 +176,13 @@ def test_down_is_safe_when_nothing_is_running(
     assert dev_services.command_down(None) == 0  # type: ignore[arg-type]
     assert "Stopped PostgreSQL and Redis." in capsys.readouterr().out
     assert not state_file.exists()
+
+
+def test_only_a_recorded_process_that_is_redis_is_stopped(tmp_path: Path) -> None:
+    server = start_redis(tmp_path)
+    try:
+        dev_services._stop_recorded_redis(os.getpid())  # an id that another program has by now
+        dev_services._stop_recorded_redis(server.process.pid)
+        assert server.process.wait(timeout=5) is not None
+    finally:
+        stop_process(server.process)

@@ -241,6 +241,30 @@ def _write_env(
     ENV_FILE.chmod(0o600)
 
 
+def _stop_recorded_redis(pid: int) -> None:
+    """Stop the Redis server of an earlier run and wait for it to end.
+
+    After a restart of the machine the recorded id can belong to another
+    process, which is left alone.
+    """
+    process = Path(f"/proc/{pid}")
+
+    def is_redis() -> bool:
+        try:
+            return "redis" in (process / "comm").read_text() and "State:\tZ" not in (process / "status").read_text()
+        except OSError:
+            return False
+
+    if not is_redis():
+        return
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, 15)
+    for _ in range(100):
+        if not is_redis():
+            return
+        time.sleep(0.1)
+
+
 def command_up(_: argparse.Namespace) -> int:
     from alembic import command
     from alembic.config import Config
@@ -249,6 +273,9 @@ def command_up(_: argparse.Namespace) -> int:
 
     DEV_DATA.mkdir(parents=True, exist_ok=True)
     postgres = start_postgres(DEV_DATA)
+    if STATE_FILE.exists():
+        # Two servers must never write the same append-only files.
+        _stop_recorded_redis(int(json.loads(STATE_FILE.read_text())["redis_pid"]))
     # Append-only persistence, so that a queued assessment survives a restart of
     # the broker (plan F7).
     redis = start_redis(DEV_DATA, appendonly=True)
@@ -286,9 +313,7 @@ def command_down(_: argparse.Namespace) -> int:
     state = json.loads(STATE_FILE.read_text())
     pgdata = Path(state["pgdata"])
     stop_postgres(None, pgdata)
-    pid = int(state["redis_pid"])
-    with contextlib.suppress(ProcessLookupError):
-        os.kill(pid, 15)
+    _stop_recorded_redis(int(state["redis_pid"]))
     STATE_FILE.unlink(missing_ok=True)
     print("Stopped PostgreSQL and Redis.")
     return 0
